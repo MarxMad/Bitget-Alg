@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api import _store
 from shared.bitget_client import BitgetClient, unwrap
+from shared.orders import load_specs, ok as ok_resp, qty_for, signed_notional
 from strategies.cross_sectional.core import (
     CrossSectionalConfig, trailing_return, rank_universe,
     target_weights, sizing_is_viable,
@@ -68,15 +69,11 @@ def run_rebalance(live: bool) -> dict:
         return record
 
     current = {}
-    for p in unwrap(c.get_positions()):
-        try:
-            side = str(p.get("posSide") or p.get("holdSide") or "").lower()
-            notional = float(p.get("positionValue") or 0)
-            current[p["symbol"]] = -notional if side.startswith("short") else notional
-        except (KeyError, TypeError, ValueError):
-            continue
+    for p in unwrap(ok_resp(c.get_positions())):
+        current[p["symbol"]] = current.get(p["symbol"], 0.0) + signed_notional(p)
 
     weights = target_weights(longs, shorts, cfg.leverage)
+    specs = load_specs(c)
     for sym in sorted(set(weights) | set(current)):
         target = weights.get(sym, 0.0) * equity
         delta = target - current.get(sym, 0.0)
@@ -86,7 +83,12 @@ def run_rebalance(live: bool) -> dict:
         entry = {"symbol": sym, "side": side, "usd": round(abs(delta), 2)}
         if live:
             px = float(unwrap(c.get_tickers(sym))[0]["lastPrice"])
-            resp = c.place_order(sym, side, "MARKET", f"{abs(delta)/px:.6f}")
+            qty = qty_for(abs(delta), px, specs[sym]) if sym in specs else None
+            if qty is None:
+                entry["error"] = "bajo el mínimo del contrato"
+                record["orders"].append(entry)
+                continue
+            resp = c.place_order(sym, side, "MARKET", qty)
             entry["ok"] = resp.get("code") == "00000"
             if not entry["ok"]:
                 entry["error"] = resp.get("msg")

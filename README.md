@@ -22,16 +22,19 @@ Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Todo 
 
 Índice completo: [`guias/`](guias/README.md).
 
-## Inicio rápido
+## Inicio rápido: tu bot en 5 pasos
 
-```bash
-git clone https://github.com/MarxMad/Bitget-Alg.git Bitget-Algoritmo-API
-cd Bitget-Algoritmo-API
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env                       # llena tus llaves demo
-python herramientas/check_conexion.py      # ¿funciona tu API key?
-```
+1. Haz **Fork** de este repo en GitHub.
+2. Clónalo e instala todo:
+   ```bash
+   git clone https://github.com/TU-USUARIO/Bitget-Alg.git && cd Bitget-Alg
+   bash scripts/setup.sh      # Windows: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+   ```
+3. Pega tu Demo API key en `.env` ([guía 2](guias/02-api-key-demo.md)).
+4. Revisa: `python herramientas/check_conexion.py`
+5. Corre el bot: `python bot.py` (papel) y `python bot.py --live` (demo).
+
+Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md). Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía paso a paso.
 
 ## Estructura
 

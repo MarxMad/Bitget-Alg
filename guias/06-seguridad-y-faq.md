@@ -43,4 +43,4 @@ Porque es cierto, y saberlo te ahorra dinero. Encontrar una estrategia que gane 
 **¿Dónde pido ayuda después del taller?**
 En la comunidad de CriptoUNAM: [criptounam.xyz](https://criptounam.xyz) · [@Cripto_UNAM](https://x.com/Cripto_UNAM).
 
-← [5 · Despliegue](05-despliegue.md) · [Índice de guías](README.md)
+← [5 · Despliegue](05-despliegue.md) · Siguiente: [7 · Tu bot en 5 pasos →](07-tu-bot-en-5-pasos.md)

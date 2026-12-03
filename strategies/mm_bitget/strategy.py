@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from shared.bitget_client import BitgetClient, unwrap
 from shared.config import client_from_env
+from shared.orders import load_specs, ok as check, qty_for, signed_notional
 from strategies.mm_bitget import status_server
 from strategies.mm_bitget.core import (
     MMConfig, realized_vol, quote_prices, sides_allowed, needs_reprice,
@@ -56,6 +57,7 @@ class BitgetMarketMaker:
         self.start_equity: Optional[float] = None
         self.volume_usd = 0.0
         self.tick: Dict[str, float] = {}
+        self.specs = {}
 
     # ─── setup ────────────────────────────────────────────────────────────────
 
@@ -63,6 +65,7 @@ class BitgetMarketMaker:
         for d in unwrap(self.client.get_instruments()):
             if d.get("symbol") in self.cfg.symbols:
                 self.tick[d["symbol"]] = 10 ** (-int(d["pricePrecision"]))
+        self.specs = load_specs(self.client)
         missing = [s for s in self.cfg.symbols if s not in self.tick]
         if missing:
             raise RuntimeError(f"sin specs de contrato para {missing}")
@@ -80,16 +83,9 @@ class BitgetMarketMaker:
 
     def inventory(self) -> Dict[str, float]:
         out = {s: 0.0 for s in self.cfg.symbols}
-        for p in unwrap(self.client.get_positions()):
-            sym = p.get("symbol")
-            if sym not in out:
-                continue
-            try:
-                side = str(p.get("posSide") or p.get("holdSide") or "").lower()
-                v = float(p.get("positionValue") or 0)
-                out[sym] = -v if side.startswith("short") else v
-            except (TypeError, ValueError):
-                continue
+        for p in unwrap(check(self.client.get_positions())):
+            if p.get("symbol") in out:
+                out[p["symbol"]] += signed_notional(p)
         return out
 
     def _round(self, sym: str, px: float) -> str:
@@ -126,7 +122,7 @@ class BitgetMarketMaker:
         self.cancel(sym)
         bid, ask = pair
         may_bid, may_ask = sides_allowed(inv_usd, self.cfg)
-        qty = self.cfg.order_usdt / mid
+        qty = qty_for(self.cfg.order_usdt, mid, self.specs[sym], at_least_min=True)
 
         for side, px, allowed in (("BUY", bid, may_bid), ("SELL", ask, may_ask)):
             if not allowed:
@@ -138,7 +134,7 @@ class BitgetMarketMaker:
             else:
                 # post_only: the exchange rejects it if it would cross, which is
                 # what makes taking — and therefore self-matching — impossible.
-                resp = self.client.place_order(sym, side, "LIMIT", f"{qty:.6f}",
+                resp = self.client.place_order(sym, side, "LIMIT", qty,
                                                price=px_s, time_in_force="POST_ONLY")
                 if resp.get("code") == "00000":
                     self.orders[sym].append((resp.get("data") or {}).get("orderId"))

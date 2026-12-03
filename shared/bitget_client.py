@@ -25,6 +25,7 @@ import base64
 import hashlib
 import hmac
 import time
+import uuid
 import json
 import logging
 import requests
@@ -264,10 +265,11 @@ class BitgetClient:
         }
         if price:
             body["price"] = str(price)
-        if client_id:
-            body["clientOid"] = client_id
+        # The session retries POSTs on 502/503/504. A fixed clientOid makes Bitget
+        # reject the retry of an order it already accepted, instead of doubling it.
+        body["clientOid"] = client_id or uuid.uuid4().hex
         if reduce_only:
-            body["reduceOnly"] = "YES"
+            body["reduceOnly"] = "yes"
         if pos_side:
             body["posSide"] = pos_side.lower()
         return self._post("/api/v3/trade/place-order", body)

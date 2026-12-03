@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from shared.bitget_client import BitgetClient, unwrap
 from shared.config import client_from_env
+from shared.orders import load_specs, ok as check, qty_for, signed_notional
 from strategies.cross_sectional.core import (
     CrossSectionalConfig, trailing_return, rank_universe,
     target_weights, sizing_is_viable,
@@ -76,14 +77,8 @@ class CrossSectionalMomentum:
     def current_positions(self) -> Dict[str, float]:
         """symbol -> signed USD notional currently held."""
         out: Dict[str, float] = {}
-        for p in unwrap(self.client.get_positions()):
-            try:
-                sym = p["symbol"]
-                notional = float(p.get("positionValue") or 0)
-                side = str(p.get("posSide") or p.get("holdSide") or "").lower()
-                out[sym] = -notional if side.startswith("short") else notional
-            except (KeyError, TypeError, ValueError):
-                continue
+        for p in unwrap(check(self.client.get_positions())):
+            out[p["symbol"]] = out.get(p["symbol"], 0.0) + signed_notional(p)
         return out
 
     # ─── Rebalance ────────────────────────────────────────────────────────────
@@ -115,6 +110,7 @@ class CrossSectionalMomentum:
             return
 
         current = self.current_positions()
+        specs = load_specs(self.client)
         for sym in sorted(set(weights) | set(current)):
             target = weights.get(sym, 0.0) * eq
             have   = current.get(sym, 0.0)
@@ -123,7 +119,11 @@ class CrossSectionalMomentum:
                 continue
             side = "BUY" if delta > 0 else "SELL"
             px = float(unwrap(self.client.get_tickers(sym))[0]["lastPrice"])
-            qty = abs(delta) / px
+            # Reads the demo contract rules in demo, which differ from the real ones.
+            qty = qty_for(abs(delta), px, specs[sym]) if sym in specs else None
+            if qty is None:
+                logger.warning(f"  {sym}: orden bajo el mínimo del contrato, se omite")
+                continue
             self.volume_usd += abs(delta)
 
             redact = os.getenv("REDACT_BALANCES") == "1"
@@ -132,7 +132,7 @@ class CrossSectionalMomentum:
                 extra = "" if redact else f" (tengo ${have:+.2f} → quiero ${target:+.2f})"
                 logger.info(f"  [PAPEL] {side:<4} {sym:<10} {monto}{extra}")
             else:
-                resp = self.client.place_order(sym, side, "MARKET", f"{qty:.6f}")
+                resp = self.client.place_order(sym, side, "MARKET", qty)
                 mark = "✅" if resp.get("code") == "00000" else f"❌ {resp.get('msg')}"
                 logger.info(f"  [REAL] {side:<4} {sym:<10} {monto}  {mark}")
         self.rebalances += 1

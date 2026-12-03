@@ -43,6 +43,7 @@ interno/
 *.pem
 
 # Configuración local del editor / agentes
-.claude/
+.claude/*
+!.claude/skills/
 .vscode/
 .idea/

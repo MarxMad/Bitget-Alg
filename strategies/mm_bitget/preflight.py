@@ -45,7 +45,7 @@ def main():
     c = client_from_env()
 
     check("API pública", lambda: (
-        (OK, f"XLM a {unwrap(client_from_env(public_only=True).get_tickers('XLMUSDT'))[0]['lastPrice']}")))
+        (OK, f"BTC a {unwrap(client_from_env(public_only=True).get_tickers('BTCUSDT'))[0]['lastPrice']}")))
 
     def auth():
         r = c.get_positions()
@@ -67,13 +67,15 @@ def main():
         # The only way to know an order would be accepted is to try one. This
         # quotes far from the market and post_only, so it cannot fill; it is
         # cancelled immediately whatever the outcome.
-        r = c.place_order("XLMUSDT", "BUY", "LIMIT", "1",
-                          price="0.001", time_in_force="POST_ONLY")
+        # BTC exists in both demo and real; XLM is missing from the demo market.
+        px = float(unwrap(c.get_tickers("BTCUSDT"))[0]["lastPrice"])
+        r = c.place_order("BTCUSDT", "BUY", "LIMIT", "0.001",
+                          price=f"{px * 0.7:.1f}", time_in_force="POST_ONLY")
         code = r.get("code")
         if code == "00000":
             oid = (r.get("data") or {}).get("orderId")
             if oid:
-                c.cancel_order("XLMUSDT", order_id=oid)
+                c.cancel_order("BTCUSDT", order_id=oid)
             return OK, "la cuenta puede colocar órdenes"
         if code == "40035":
             return FAIL, "KYC pendiente — ninguna orden será aceptada"

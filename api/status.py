@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api import _store
 from shared.bitget_client import BitgetClient, unwrap
+from shared.orders import load_specs, ok as ok_resp, qty_for, signed_notional
 from strategies.cross_sectional.core import (
     CrossSectionalConfig, trailing_return, rank_universe,
 )
@@ -61,7 +62,7 @@ class handler(BaseHTTPRequestHandler):
                 out["positions"] = [
                     {"symbol": p.get("symbol"),
                      "side": str(p.get("posSide") or p.get("holdSide") or ""),
-                     "value": float(p.get("positionValue") or 0),
+                     "value": signed_notional(p),
                      "pnl": float(p.get("unrealisedPnl") or p.get("unrealizedPL") or 0)}
                     for p in unwrap(c.get_positions())]
         except Exception as e:
