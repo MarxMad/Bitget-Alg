@@ -2,6 +2,32 @@
 
 Cada estrategia vive en su carpeta dentro de `strategies/`, con su código, su README y sus resultados. Los comandos se corren desde la raíz del repo con el entorno activo.
 
+## Estrategias base (empieza aquí)
+
+`estrategias/` tiene estrategias cortas, en Python puro, que corren tal cual en `bot.py` y en `backtest.py`:
+
+| Archivo | Idea |
+|---|---|
+| `cruce_ema.py` | Tendencia: EMA rápida contra lenta (la del bot por defecto) |
+| `rsi.py` | Reversión: largo en sobreventa, corto en sobrecompra |
+| `bollinger.py` | Reversión a la media con bandas de Bollinger |
+| `ruptura.py` | Ruptura de canal Donchian |
+| `tendencia_rsi.py` | Filtro de tendencia + entrada en retroceso: cómo combinar dos señales |
+| `plantilla.py` | Momentum simple, comentado línea por línea: cópiala para la tuya |
+| `indicadores.py` | EMA, SMA, RSI, desviación, ATR, máximos y mínimos |
+
+```bash
+python backtest.py --todas                                  # todas, con velas reales de BTC 1H
+python backtest.py --estrategia ruptura --canal 30 --azar 20
+python bot.py --estrategia ruptura --canal 30               # papel con los mismos parámetros
+```
+
+Una estrategia es una función `senal(velas, p, pos)` que devuelve `1` (largo), `-1` (corto) o `0` (fuera). El bot se encarga de las órdenes, el tamaño y los frenos.
+
+---
+
+Lo que sigue es la **investigación avanzada** de `strategies/`: estrategias más complejas con sus resultados.
+
 **Leyenda:** ✅ con ventaja medible · 🟡 funciona con matices · ❌ sin ventaja después de comisiones · 📝 idea sin implementar
 
 ---
@@ -73,10 +99,19 @@ Cada una tiene un README con la hipótesis y los riesgos. Son buenos proyectos d
 |---|---|
 | `funding_carry/` | Cobrar el *funding rate* de los perpetuos, cubriendo el riesgo de precio. |
 | `pairs_eth_btc/` | Operar el ratio ETH/BTC cuando se aleja de su media. |
-| `volatility_breakout/` | Entrar cuando el precio rompe un rango con expansión de volatilidad. |
+| `volatility_breakout/` | Ruptura con expansión de volatilidad (la versión simple ya está en `estrategias/ruptura.py`). |
 | `regime_mean_reversion/` | Reversión a la media solo cuando el mercado está lateral. |
 
 ## Cómo agregar tu propia estrategia
+
+**Ruta corta (para el bot):**
+
+1. `cp estrategias/plantilla.py estrategias/mi_estrategia.py`
+2. Cambia `DESCRIPCION`, `PARAMS` y la función `senal`.
+3. `python backtest.py --estrategia mi_estrategia --azar 20`
+4. Si aguanta entrenamiento, prueba y azar: `python bot.py --estrategia mi_estrategia`, y después con `--live`.
+
+**Ruta de investigación (con pandas):**
 
 1. Crea `strategies/mi_estrategia/` con `__init__.py`, `core.py` (señal y riesgo, sin llamadas a la API), `backtest.py` y `README.md`.
 2. Usa `shared/backtest_engine.py` para cargar velas y simular, y `shared/config.py → client_from_env()` para conectarte a Bitget.

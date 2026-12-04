@@ -9,3 +9,4 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 Write-Host ""
 Write-Host "Listo. Activa el entorno con:  .\.venv\Scripts\Activate.ps1"
 Write-Host "Prueba el bot en papel con:    python bot.py --once"
+Write-Host "Compara las estrategias con:   python backtest.py --todas"

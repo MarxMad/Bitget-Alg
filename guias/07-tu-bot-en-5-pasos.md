@@ -45,21 +45,41 @@ Para ver más movimiento en una demostración corta:
 python bot.py --live --tf 1m --rapida 3 --lenta 8 --usdt 20
 ```
 
+## 6. Cambia de estrategia o crea la tuya
+
+El bot corre cualquier archivo de `estrategias/`. Pruébala primero con velas reales; no necesitas llaves:
+
+```bash
+python backtest.py --todas                          # compara las estrategias base
+python bot.py --estrategia rsi                      # papel
+python bot.py --estrategia rsi --live               # demo
+```
+
+Para la tuya, copia la plantilla y cambia la función `senal`:
+
+```bash
+cp estrategias/plantilla.py estrategias/mi_estrategia.py
+python backtest.py --estrategia mi_estrategia --azar 20
+python bot.py --estrategia mi_estrategia --live
+```
+
+`senal` recibe las velas cerradas y devuelve `1` (largo), `-1` (corto) o `0` (fuera). El bot pone las órdenes, calcula el tamaño y aplica el stop y la pérdida máxima.
+
 ## Usa Claude con la skill del repo
 
 El repo trae la skill `bitget-bot` en `.claude/skills/`. Abre Claude Code en la carpeta y pide, por ejemplo:
 
 - «Ayúdame a correr el bot en demo.»
 - «Explícame este error de Bitget.»
-- «Agrega un filtro de tendencia de 1 hora a la señal de bot.py y pruébalo en papel.»
+- «Crea una estrategia en estrategias/ que combine RSI y Bollinger, y hazle backtest.»
 
 La skill sabe las reglas del taller: solo demo, nunca leer tus llaves y probar antes de operar.
 
 ## Guarda tus cambios en tu fork
 
 ```bash
-git add bot.py
-git commit -m "Mi versión del bot"
+git add estrategias/mi_estrategia.py
+git commit -m "Mi estrategia"
 git push
 ```
 

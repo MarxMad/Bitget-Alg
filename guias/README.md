@@ -11,7 +11,7 @@ Síguelas en orden. Cada una dice cuánto tarda y cómo saber que terminaste.
 | 4 | [Catálogo de estrategias](04-estrategias.md) | lectura | Sabes cuál probar y por qué |
 | 5 | [Despliegue](05-despliegue.md) | 20 min | Tu bot corrió un ciclo en papel y uno en demo |
 | 6 | [Seguridad, errores y FAQ](06-seguridad-y-faq.md) | consulta | — |
-| 7 | [Tu bot en 5 pasos](07-tu-bot-en-5-pasos.md) | 20 min | `python bot.py --live` colocó una orden en demo |
+| 7 | [Tu bot en 5 pasos](07-tu-bot-en-5-pasos.md) | 20 min | `python bot.py --live` colocó una orden en demo y probaste otra estrategia |
 
 ## El semáforo del taller
 

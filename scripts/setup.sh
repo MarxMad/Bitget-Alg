@@ -12,3 +12,4 @@ PY=$(command -v python3 || command -v python)
 echo
 echo "Listo. Activa el entorno con:  source .venv/bin/activate"
 echo "Prueba el bot en papel con:    python bot.py --once"
+echo "Compara las estrategias con:   python backtest.py --todas"

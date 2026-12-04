@@ -34,12 +34,41 @@ Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Todo 
 4. Revisa: `python herramientas/check_conexion.py`
 5. Corre el bot: `python bot.py` (papel) y `python bot.py --live` (demo).
 
+Lo único que pones tú son las tres llaves de tu Demo API key en `.env`. Todo lo demás ya está conectado.
+
 Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md). Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía paso a paso.
+
+## Estrategias base: construye sobre ellas
+
+Cada archivo de [`estrategias/`](estrategias/) es una estrategia que el bot y el backtest usan por su nombre.
+
+| Estrategia | Idea | Parámetros |
+|---|---|---|
+| `cruce_ema` (por defecto) | Sigue la tendencia: EMA rápida contra lenta | `--rapida 9 --lenta 21` |
+| `rsi` | Reversión: compra sobreventa, vende sobrecompra | `--periodo 14 --sobreventa 30 --sobrecompra 70` |
+| `bollinger` | Reversión a la media con bandas | `--periodo 20 --desv 2.0` |
+| `ruptura` | Entra cuando el precio rompe su rango (Donchian) | `--canal 20 --salida 10` |
+| `tendencia_rsi` | Combina filtro de tendencia y entrada en retroceso | `--tendencia 100 --periodo 14 --entrada 40 --salida 60` |
+| `plantilla` | Momentum simple: **cópiala para crear la tuya** | `--velas 12 --umbral 0.005` |
+
+```bash
+python backtest.py --todas                       # compara todas con velas reales (sin llaves)
+python backtest.py --estrategia rsi --azar 20    # entrenamiento, prueba y comparación contra azar
+python bot.py --estrategia rsi                   # papel
+python bot.py --estrategia rsi --live            # demo
+
+cp estrategias/plantilla.py estrategias/mi_estrategia.py   # tu estrategia: cambia senal()
+```
+
+Ninguna trae ventaja garantizada: son puntos de partida para medir, cambiar y volver a medir.
 
 ## Estructura
 
 ```
 Bitget-Algoritmo-API/
+├── bot.py              ← el bot: corre cualquier estrategia en papel o en demo
+├── backtest.py         ← prueba cualquier estrategia con velas reales de Bitget
+├── estrategias/        ← estrategias base + plantilla (aquí construyes la tuya)
 ├── guias/              ← guías paso a paso para asistentes (empieza aquí)
 ├── herramientas/       ← utilidades generales
 │   ├── check_conexion.py     revisa tu API key (solo lectura)
@@ -47,7 +76,8 @@ Bitget-Algoritmo-API/
 │   ├── scan_edges.py         prueba familias de estrategias en muchos activos
 │   ├── significance_check.py ¿el resultado se distingue del azar?
 │   └── walkforward.py        validación walk-forward (entrenar → probar)
-├── strategies/         ← una carpeta por estrategia (código + README + resultados)
+├── strategies/         ← investigación avanzada: cross-sectional, market maker y más
+├── scripts/            ← instalación en un paso (setup.sh / setup.ps1)
 ├── shared/             ← cliente de Bitget, configuración y motor de backtest
 ├── deploy/             ← Docker, systemd y Vercel
 ├── api/  dashboard.html  vercel.json   ← panel y cron en Vercel (cross-sectional)
@@ -57,7 +87,9 @@ Bitget-Algoritmo-API/
 
 `data/` y `.env` están en `.gitignore`: tus datos y tus llaves nunca se suben.
 
-## Estrategias
+## Investigación avanzada
+
+Estrategias más complejas, con su propio backtest y resultados documentados:
 
 | Estrategia | Estado | Carpeta |
 |---|---|---|
@@ -65,7 +97,7 @@ Bitget-Algoritmo-API/
 | Market maker por volatilidad | 🟡 Breakeven: genera volumen sin perder | [`mm_bitget`](strategies/mm_bitget/) |
 | Trend-following (cruce de EMAs) | 🟡 Robusto en XLM, no en ETH | [`trend_following`](strategies/trend_following/) |
 | Momentum multi-timeframe | ❌ Sin ventaja robusta | [`momentum_mtf`](strategies/momentum_mtf/) |
-| Funding carry, pares ETH/BTC, breakout, reversión con régimen | 📝 Ideas sin implementar | [`strategies/`](strategies/) |
+| Funding carry, pares ETH/BTC, reversión con régimen | 📝 Ideas sin implementar | [`strategies/`](strategies/) |
 
 Detalle de cada una, con comandos y resultados: [guía 04](guias/04-estrategias.md).
 

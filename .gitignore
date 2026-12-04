@@ -31,6 +31,7 @@ data/
 # ── Documentos internos (repo PÚBLICO) ───────────────────────────────────────
 # Propuestas, presupuestos, cotizaciones y planeación del taller. Nunca se suben.
 interno/
+presentacion/
 **/*presupuesto*
 **/*Presupuesto*
 **/*cotizacion*
