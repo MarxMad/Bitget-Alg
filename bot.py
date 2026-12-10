@@ -3,7 +3,8 @@
 El bot del taller: corre cualquier estrategia de estrategias/ en Bitget.
 
     python bot.py                              # PAPEL: precios reales, órdenes simuladas, sin llaves
-    python bot.py --live                       # DEMO: órdenes de verdad en el entorno demo (BITGET_DEMO=1)
+    python bot.py --live --real --usdt 10      # REAL: órdenes en tu cuenta de Bitget, con poco dinero (BITGET_DEMO=0)
+    python bot.py --live                       # DEMO: órdenes en el entorno demo de Bitget (BITGET_DEMO=1)
     python bot.py --estrategia rsi             # otra estrategia (ver estrategias/)
     python bot.py --rapida 3 --lenta 8         # cambia un parámetro de la estrategia
     python bot.py --once                       # un solo ciclo y termina
@@ -174,7 +175,8 @@ def main():
     ap.add_argument("--cada", type=int, default=20, help="segundos entre revisiones")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--cerrar-al-salir", action="store_true", help="con --live, cierra la posición al salir")
-    ap.add_argument("--yo-se-que-es-real", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--real", "--yo-se-que-es-real", dest="real", action="store_true",
+                    help="confirma que con BITGET_DEMO=0 y --live operas dinero real")
     a, extra = ap.parse_known_args()
     est = estrategias.cargar(a.estrategia)
     p = parametros(est, extra, ap)
@@ -188,8 +190,9 @@ def main():
         if faltan:
             ap.error(f"--live necesita tus llaves en .env (falta {', '.join(faltan)}). "
                      "Sin --live corre en papel.")
-        if not is_demo() and not a.yo_se_que_es_real:
-            ap.error("BITGET_DEMO no está en 1: esto operaría dinero real. El taller es solo en demo.")
+        if not is_demo() and not a.real:
+            ap.error("BITGET_DEMO=0: esto opera DINERO REAL. Si es lo que quieres, agrega --real "
+                     "y usa un monto pequeño, por ejemplo: python bot.py --live --real --usdt 10")
 
     bot = Bot(a, est, p)
     try:

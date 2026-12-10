@@ -6,12 +6,12 @@ Síguelas en orden. Cada una dice cuánto tarda y cómo saber que terminaste.
 |---|---|---|---|
 | 0 | [Antes del taller](00-antes-del-taller.md) | 15 min + espera del KYC | Tu KYC dice "Verificado" y tienes 2FA |
 | 1 | [Instalación](01-instalacion.md) | 15 min | `python herramientas/check_conexion.py` muestra la parte pública en ✅ |
-| 2 | [Tu API key demo](02-api-key-demo.md) | 10 min | La parte privada también sale en ✅ |
+| 2 | [Tu API key](02-api-key-demo.md) | 10 min | La parte privada también sale en ✅ |
 | 3 | [Datos y backtest](03-datos-y-backtest.md) | 30 min | Corriste un backtest y entiendes por qué el resultado de train ≠ test |
 | 4 | [Catálogo de estrategias](04-estrategias.md) | lectura | Sabes cuál probar y por qué |
-| 5 | [Despliegue](05-despliegue.md) | 20 min | Tu bot corrió un ciclo en papel y uno en demo |
+| 5 | [Despliegue](05-despliegue.md) | 20 min | Tu bot corrió un ciclo en papel y uno con dinero real (10 USDT) |
 | 6 | [Seguridad, errores y FAQ](06-seguridad-y-faq.md) | consulta | — |
-| 7 | [Tu bot en 5 pasos](07-tu-bot-en-5-pasos.md) | 20 min | `python bot.py --live` colocó una orden en demo y probaste otra estrategia |
+| 7 | [Tu bot en 5 pasos](07-tu-bot-en-5-pasos.md) | 20 min | `python bot.py --live --real --usdt 10` colocó una orden y probaste otra estrategia |
 
 ## El semáforo del taller
 

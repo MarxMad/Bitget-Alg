@@ -2,7 +2,7 @@
 
 Bots de trading algorítmico para **Bitget** en Python: desde descargar datos y hacer un backtest honesto hasta desplegar un bot que opera solo.
 
-Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Todo se practica en **modo demo** (fondos simulados): no necesitas depositar dinero.
+Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Se opera en tu **cuenta real con poco dinero** (10 a 20 USDT), con stop y pérdida máxima. Si prefieres no arriesgar nada, también funciona en el modo Demo de Bitget.
 
 > ⚠️ Material educativo, no asesoría financiera. La mayoría de las estrategias de este repo **no tienen ventaja** después de comisiones, y el repo lo documenta. Ese es justo el aprendizaje.
 
@@ -14,10 +14,10 @@ Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Todo 
 |---|---|---|
 | 0 | [Antes del taller](guias/00-antes-del-taller.md): cuenta, KYC, 2FA | **Una semana antes** |
 | 1 | [Instalación](guias/01-instalacion.md): Python, repo, dependencias | Antes del taller |
-| 2 | [Tu API key demo](guias/02-api-key-demo.md): crearla y probarla | Taller, min 10–30 |
+| 2 | [Tu API key](guias/02-api-key-demo.md): crearla y probarla | Taller, min 10–30 |
 | 3 | [Datos y backtest](guias/03-datos-y-backtest.md) | Taller, min 30–70 |
 | 4 | [Catálogo de estrategias](guias/04-estrategias.md) | Taller y después |
-| 5 | [Despliegue](guias/05-despliegue.md): papel → demo → contenedor | Taller, min 80–115 |
+| 5 | [Despliegue](guias/05-despliegue.md): papel → real con poco → contenedor | Taller, min 80–115 |
 | 6 | [Seguridad, errores y FAQ](guias/06-seguridad-y-faq.md) | Cuando algo falle |
 
 Índice completo: [`guias/`](guias/README.md).
@@ -30,11 +30,11 @@ Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Todo 
    git clone https://github.com/TU-USUARIO/Bitget-Alg.git && cd Bitget-Alg
    bash scripts/setup.sh      # Windows: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
    ```
-3. Pega tu Demo API key en `.env` ([guía 2](guias/02-api-key-demo.md)).
+3. Pega tu API key en `.env` con `BITGET_DEMO=0` ([guía 2](guias/02-api-key-demo.md)).
 4. Revisa: `python herramientas/check_conexion.py`
-5. Corre el bot: `python bot.py` (papel) y `python bot.py --live` (demo).
+5. Corre el bot: `python bot.py` (papel) y `python bot.py --live --real --usdt 10` (real, con poco).
 
-Lo único que pones tú son las tres llaves de tu Demo API key en `.env`. Todo lo demás ya está conectado.
+Lo único que pones tú son las tres llaves de tu API key en `.env`. Todo lo demás ya está conectado.
 
 Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md). Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía paso a paso.
 
@@ -55,7 +55,7 @@ Cada archivo de [`estrategias/`](estrategias/) es una estrategia que el bot y el
 python backtest.py --todas                       # compara todas con velas reales (sin llaves)
 python backtest.py --estrategia rsi --azar 20    # entrenamiento, prueba y comparación contra azar
 python bot.py --estrategia rsi                   # papel
-python bot.py --estrategia rsi --live            # demo
+python bot.py --estrategia rsi --live --real --usdt 10   # real
 
 cp estrategias/plantilla.py estrategias/mi_estrategia.py   # tu estrategia: cambia senal()
 ```
@@ -66,7 +66,7 @@ Ninguna trae ventaja garantizada: son puntos de partida para medir, cambiar y vo
 
 ```
 Bitget-Algoritmo-API/
-├── bot.py              ← el bot: corre cualquier estrategia en papel o en demo
+├── bot.py              ← el bot: corre cualquier estrategia en papel o en tu cuenta
 ├── backtest.py         ← prueba cualquier estrategia con velas reales de Bitget
 ├── estrategias/        ← estrategias base + plantilla (aquí construyes la tuya)
 ├── guias/              ← guías paso a paso para asistentes (empieza aquí)

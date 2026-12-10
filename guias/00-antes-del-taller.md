@@ -8,7 +8,7 @@
 - [ ] **2. Completa el KYC** (verificación de identidad): en la app, **Perfil → Verificación de identidad**. Necesitas tu INE o pasaporte y una selfie. Espera a que diga **"Verificado"**.
 - [ ] **3. Activa el 2FA** con Google Authenticator (o similar): **Perfil → Seguridad → Google Authenticator**. Guarda los códigos de respaldo.
 - [ ] **4. Revisa el modo de cuenta.** Este repo usa la API v3, que funciona con la **Cuenta Unificada (UTA)**. Si en la configuración de tu cuenta ves la opción de cambiar a Cuenta Unificada, actívala.
-- [ ] **5. Abre el modo Demo** una vez para confirmar que tienes saldo simulado: en la app o la web busca el interruptor **Demo / Trading demo**.
+- [ ] **5. Fondea tu cuenta con poco:** 10 a 20 USDT. El bot del taller opera órdenes de 10 USDT. Es dinero real: pon solo lo que estés dispuesto a perder.
 - [ ] **6. Instala el entorno** siguiendo la [guía 1](01-instalacion.md).
 - [ ] **7. Llena el formulario de check** que te enviamos el día anterior.
 
@@ -20,7 +20,7 @@
 
 ## Lo que NO necesitas
 
-- Dinero: todo es en modo demo.
+- Mucho dinero: el taller usa 10 a 20 USDT. (Si prefieres no arriesgar nada, la [guía 2](02-api-key-demo.md) explica el modo Demo.)
 - Saber programar a nivel avanzado: si sabes correr un comando en la terminal, puedes seguir el taller.
 
 ## ¿Y si mi KYC no se aprueba a tiempo?
