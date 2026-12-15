@@ -32,7 +32,10 @@ La sección **PRIVADO** debe salir en ✅.
 
 ## 5. Corre tu bot
 
+Primero activa el entorno (en cada terminal nueva). Si ves `command not found: python`, te faltó este paso:
+
 ```bash
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
 python bot.py                      # papel: precios reales, órdenes simuladas
 python bot.py --live --real --usdt 10   # real: órdenes de 10 USDT en tu cuenta
 ```

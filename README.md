@@ -1,42 +1,228 @@
-# Bitget-Algoritmo-API
+# Bitget-Alg · Trading algorítmico con la API de Bitget
 
-Bots de trading algorítmico para **Bitget** en Python: desde descargar datos y hacer un backtest honesto hasta desplegar un bot que opera solo.
+Bots de trading algorítmico para **Bitget** en Python: crear tu API key, conectarla, hacer un backtest honesto y correr un bot que opera solo, en papel, en Demo o en tu cuenta real con poco dinero.
 
-Es el repo del **Taller de Trading Algorítmico de CriptoUNAM × Bitget**. Se opera en tu **cuenta real con poco dinero** (10 a 20 USDT), con stop y pérdida máxima. Si prefieres no arriesgar nada, también funciona en el modo Demo de Bitget.
+Es el repo del **Taller de Trading Algorítmico CriptoUNAM × Bitget** (15 de diciembre de 2026) y está pensado para que lo uses **como base de tus propios proyectos**.
 
-> ⚠️ Material educativo, no asesoría financiera. La mayoría de las estrategias de este repo **no tienen ventaja** después de comisiones, y el repo lo documenta. Ese es justo el aprendizaje.
+<p align="center"><img src="guias/img/qr-repo.svg" width="160" alt="QR a este repositorio"><br><sub>github.com/MarxMad/Bitget-Alg</sub></p>
+
+> ⚠️ Material educativo, no asesoría financiera. Operar tiene riesgo de pérdida. La mayoría de las estrategias de este repo **no tienen ventaja** después de comisiones, y el repo lo documenta: ese es justo el aprendizaje.
+
+## Contenido
+
+1. [Qué necesitas](#1-qué-necesitas)
+2. [Instalación](#2-instalación)
+3. [Tutorial: saca tu API key de Bitget](#3-tutorial-saca-tu-api-key-de-bitget)
+4. [Prueba la conexión](#4-prueba-la-conexión)
+   - [¿Dónde está el algoritmo?](#dónde-está-el-algoritmo)
+5. [Corre el bot](#5-corre-el-bot-papel-demo-y-real)
+6. [Haz un backtest](#6-haz-un-backtest)
+7. [Estrategias base](#estrategias-base-construye-sobre-ellas)
+8. [Usa este repo como base para tus desarrollos](#usa-este-repo-como-base-para-tus-desarrollos)
+9. [Errores comunes](#errores-comunes)
+10. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
+
+Guías detalladas, paso a paso: [`guias/`](guias/README.md).
 
 ---
 
-## Empieza aquí
+## 1. Qué necesitas
 
-| Paso | Guía | Cuándo |
+| | Para qué |
+|---|---|
+| Cuenta de Bitget **con KYC y 2FA** | Sin verificación Bitget no acepta órdenes ([guía 0](guias/00-antes-del-taller.md)) |
+| Cuenta en modo **Cuenta Unificada (UTA)** | Este repo usa la API v3, que es la de UTA |
+| Python **3.10 o mayor** (recomendado 3.12) | `python3 --version` |
+| Git | `git --version` |
+| Un editor: [VS Code](https://code.visualstudio.com) con la extensión *Python* | Abre la carpeta del repo con **File → Open Folder** |
+| 10 a 20 USDT *(solo para operar en real)* | Cada orden del taller es de 10 USDT. Si no quieres arriesgar nada, usa Demo |
+
+¿Te falta Python o Git? macOS: `brew install python git` · Windows: [python.org](https://www.python.org/downloads/) (marca **Add Python to PATH**) y [git-scm.com](https://git-scm.com) · Linux: `sudo apt install python3 python3-venv git`.
+
+## 2. Instalación
+
+1. Haz **Fork** de este repo en GitHub (botón *Fork*, arriba a la derecha). Así tus cambios quedan en tu cuenta.
+2. Clónalo e instala todo en un paso:
+
+```bash
+git clone https://github.com/TU-USUARIO/Bitget-Alg.git   # o https://github.com/MarxMad/Bitget-Alg.git
+cd Bitget-Alg
+bash scripts/setup.sh
+# Windows (PowerShell): powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+```
+
+`setup.sh` crea el entorno virtual `.venv`, instala `requirements.txt` y copia `.env.example` a `.env`.
+
+<details>
+<summary>Instalación manual (si el script falla)</summary>
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cp .env.example .env               # Windows: copy .env.example .env
+```
+</details>
+
+> ### ⚠️ Antes de cada comando: activa el entorno
+>
+> ```bash
+> source .venv/bin/activate          # macOS / Linux
+> .venv\Scripts\Activate.ps1         # Windows (PowerShell)
+> ```
+>
+> Hazlo **cada vez que abras una terminal nueva**, dentro de la carpeta del repo. Sabrás que está activo porque la línea empieza con `(.venv)`.
+>
+> Si ves `zsh: command not found: python` o `ModuleNotFoundError`, es que no lo activaste. Alternativa sin activar: `.venv/bin/python bot.py`.
+>
+> En los ejemplos, el `$` solo indica que es un comando: **no lo copies**.
+
+## 3. Tutorial: saca tu API key de Bitget
+
+Una **API key** deja que tu código opere tu cuenta **sin tu contraseña**. Son tres datos: **API key**, **Secret key** y **Passphrase**. Hazlo desde la web en tu laptop.
+
+### Key de cuenta real
+
+1. Entra a [bitget.com](https://www.bitget.com) → tu **foto de perfil** (arriba a la derecha) → **API keys** ([bitget.com/account/newapi](https://www.bitget.com/account/newapi)).
+2. Presiona **Create API key** y elige **generada por el sistema** (*system-generated*, HMAC).
+3. Llena el formulario:
+
+| Campo | Qué poner |
+|---|---|
+| Nombre | `taller-criptounam` |
+| Passphrase | Una contraseña nueva **que anotes**. Bitget no la puede recuperar |
+| Permisos | ✅ **Trading de la cuenta unificada: lectura y escritura** · ✅ **Gestión de la cuenta: lectura** |
+| Retiros | ❌ **Nunca** lo actives |
+| Lista de IP | Vacía durante el taller (tu IP cambia de red en red). En un servidor, pon su IP fija |
+
+4. Confirma con tu 2FA, correo o SMS.
+5. **Copia el Secret en ese momento**: Bitget solo lo muestra una vez.
+
+### Key de Demo (practicar sin dinero)
+
+Bitget tiene **Demo trading** con fondos simulados. Las keys de Demo se crean *dentro* del modo Demo:
+
+| | |
+|---|---|
+| **1.** Barra superior → **Futures** → *Explore* → **Demo trading** | ![Menú Futures → Demo trading](guias/img/demo-1-menu-futures.png) |
+| **2.** Elige **UTA demo trading** | ![UTA demo trading](guias/img/demo-2-uta-demo-trading.png) |
+| **3.** Revisa que junto al logo diga **Demo UTA** | ![Encabezado Demo UTA](guias/img/demo-3-encabezado-demo-uta.png) |
+| **4.** Foto de perfil → **API management** → **Create API key** (mismo formulario) | ![API management](guias/img/demo-4-api-management.png) |
+
+Una key de Demo **solo sirve en Demo** y una real **solo en real**.
+
+### Pon las llaves en `.env`
+
+Abre `.env` con cualquier editor y llénalo (sin comillas ni espacios alrededor del `=`):
+
+```bash
+BITGET_DEMO=0            # 0 = cuenta real · 1 = key de Demo
+BITGET_API_KEY=bg_xxxxxxxxxxxxxxxx
+BITGET_SECRET_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
+BITGET_PASSPHRASE=la-que-elegiste
+```
+
+> 🔒 `.env` está en `.gitignore`. **Nunca** lo subas a GitHub, no lo compartas por chat y no le des captura de pantalla. Si una key se filtra, bórrala en Bitget y crea otra.
+
+¿Cómo se firma cada petición? `shared/bitget_client.py` calcula `base64(HMAC_SHA256(secret, timestamp + método + ruta + body))` y la manda en los encabezados `ACCESS-KEY`, `ACCESS-SIGN`, `ACCESS-TIMESTAMP` y `ACCESS-PASSPHRASE`. Tu secret nunca viaja por internet. Detalle en la [guía 2](guias/02-api-key-demo.md).
+
+## 4. Prueba la conexión
+
+```bash
+source .venv/bin/activate
+python herramientas/check_conexion.py
+```
+
+Solo lee (nunca manda órdenes). Si todo está bien termina con `🎉 Tu API key funciona` y te muestra tu saldo. Si sale un ❌, debajo aparece qué significa el código de error ([tabla](#errores-comunes)).
+
+## ¿Dónde está el algoritmo?
+
+```
+Bitget-Alg/
+├── bot.py                  ← el motor: pide velas, llama a la estrategia y manda la orden
+├── backtest.py             ← prueba la estrategia con datos pasados
+├── estrategias/            ← AQUÍ ESTÁ EL ALGORITMO (una estrategia por archivo)
+│   ├── cruce_ema.py        ← la que corre por defecto
+│   ├── rsi.py · bollinger.py · ruptura.py · tendencia.py · tendencia_rsi.py
+│   ├── plantilla.py        ← copia esta para crear la tuya
+│   └── indicadores.py      ← ema(), rsi(), sma(), atr()…
+├── shared/                 ← conexión con Bitget (firma, órdenes): no necesitas tocarla
+├── herramientas/check_conexion.py
+└── .env                    ← tus llaves (nunca se sube)
+```
+
+La decisión de comprar o vender está en la función `senal()` de cada estrategia. Esta es la de `estrategias/cruce_ema.py`:
+
+```python
+def senal(velas, p, pos):
+    cierres = [v["close"] for v in velas]          # 1. precio de cierre de cada vela
+    rapida = ema(cierres, p["rapida"])[-1]         # 2. EMA de 9 velas
+    lenta  = ema(cierres, p["lenta"])[-1]          #    y EMA de 21 velas
+    return 1 if rapida > lenta else -1             # 3. 1 = LARGO, -1 = CORTO
+```
+
+`bot.py` la llama en cada revisión y convierte esa señal en una orden. Para usar otra: `python bot.py --estrategia rsi`. Para cambiar sus números: `python bot.py --rapida 5 --lenta 20`.
+
+## 5. Corre el bot: papel, Demo y real
+
+```bash
+source .venv/bin/activate                            # si aún no ves (.venv)
+python bot.py                                        # PAPEL: simula órdenes, no toca tu cuenta
+python bot.py --live                                 # DEMO: órdenes reales en el entorno Demo (BITGET_DEMO=1)
+python bot.py --live --real --usdt 10                # REAL: dinero de verdad, con poco
+python bot.py --live --real --usdt 10 --cerrar-al-salir   # real y cierra la posición al salir
+```
+
+Así se ve en la terminal (con colores: verde = largo, rojo = corto):
+
+```
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  BOT DE TRADING · CriptoUNAM × Bitget
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Estrategia   cruce_ema (rapida=9, lenta=21)
+  Mercado      BTCUSDT · velas de 1m · revisa cada 20 s
+  Modo         PAPEL · precios reales, órdenes simuladas
+  Tamaño       10 USDT por operación · apalancamiento 2x
+  Frenos       stop 2% por operación · pérdida máx. 10% de la sesión
+  Leyenda      ▲ LARGO  ▼ CORTO  ■ FUERA   ·   Ctrl+C lo detiene
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+07:12:25 │ BTCUSDT 45,823.00 │ EMA9 45,840.10 · EMA21 45,840.59 │ señal ▼ CORTO │ sin posición +0.00 USDT
+07:12:25 │  ✔ ABRO CORTO  0.0002 BTCUSDT a 45,823.00  papel: orden simulada
+```
+
+Cada línea es una revisión: precio, indicadores de la estrategia, la señal y tu posición con su ganancia o pérdida. En modo real, después de `✔ ABRO` confírmalo en Bitget: **Futuros → USDT-M → pestaña Posiciones**. Para desactivar los colores: `NO_COLOR=1 python bot.py`.
+
+`Ctrl+C` detiene el bot. Con `--cerrar-al-salir` también cierra la posición abierta.
+
+| Opción | Por defecto | Qué hace |
 |---|---|---|
-| 0 | [Antes del taller](guias/00-antes-del-taller.md): cuenta, KYC, 2FA | **Una semana antes** |
-| 1 | [Instalación](guias/01-instalacion.md): Python, repo, dependencias | Antes del taller |
-| 2 | [Tu API key](guias/02-api-key-demo.md): crearla y probarla | Taller, min 10–30 |
-| 3 | [Datos y backtest](guias/03-datos-y-backtest.md) | Taller, min 30–70 |
-| 4 | [Catálogo de estrategias](guias/04-estrategias.md) | Taller y después |
-| 5 | [Despliegue](guias/05-despliegue.md): papel → real con poco → contenedor | Taller, min 80–115 |
-| 6 | [Seguridad, errores y FAQ](guias/06-seguridad-y-faq.md) | Cuando algo falle |
+| `--estrategia` | `cruce_ema` | Archivo de `estrategias/` sin `.py` |
+| `--symbol` | `BTCUSDT` | Par de futuros USDT |
+| `--tf` | `1m` | Temporalidad de las velas (`1m`, `5m`, `15m`, `1H`, `4H`…) |
+| `--usdt` | `50` | Tamaño de cada operación en USDT |
+| `--apalancamiento` | `2` | Apalancamiento |
+| `--stop` | `0.02` | Pérdida por operación que la cierra (2 %) |
+| `--perdida-max` | `0.10` | Pérdida de la sesión que detiene el bot (10 %) |
+| `--cada` | `20` | Segundos entre revisiones |
+| `--once` | | Una sola revisión y sale |
 
-Índice completo: [`guias/`](guias/README.md).
+Cualquier parámetro de la estrategia también se cambia desde la terminal: `python bot.py --estrategia rsi --periodo 10`.
 
-## Inicio rápido: tu bot en 5 pasos
+Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía en la instalación, la API key y los errores. Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md).
 
-1. Haz **Fork** de este repo en GitHub.
-2. Clónalo e instala todo:
-   ```bash
-   git clone https://github.com/TU-USUARIO/Bitget-Alg.git && cd Bitget-Alg
-   bash scripts/setup.sh      # Windows: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
-   ```
-3. Pega tu API key en `.env` con `BITGET_DEMO=0` ([guía 2](guias/02-api-key-demo.md)).
-4. Revisa: `python herramientas/check_conexion.py`
-5. Corre el bot: `python bot.py` (papel) y `python bot.py --live --real --usdt 10` (real, con poco).
+## 6. Haz un backtest
 
-Lo único que pones tú son las tres llaves de tu API key en `.env`. Todo lo demás ya está conectado.
+No necesita llaves: baja velas públicas de Bitget.
 
-Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md). Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía paso a paso.
+```bash
+source .venv/bin/activate
+python backtest.py --todas                                   # compara todas las estrategias
+python backtest.py --estrategia rsi --tf 1H --dias 365       # una estrategia, un año
+python backtest.py --estrategia tendencia --tf 4H --dias 900 --azar 20   # contra 20 series al azar
+```
+
+`--azar N` repite la prueba sobre N series barajadas: si tu estrategia no le gana al azar, no tiene ventaja. Más en la [guía 3](guias/03-datos-y-backtest.md).
 
 ## Estrategias base: construye sobre ellas
 
@@ -44,6 +230,7 @@ Cada archivo de [`estrategias/`](estrategias/) es una estrategia que el bot y el
 
 | Estrategia | Idea | Parámetros |
 |---|---|---|
+| `tendencia` | Cruce EMA 12/100 en velas de 4H: la que mejor aguantó 2,5 años (ver abajo) | `--rapida 12 --lenta 100`, usar con `--tf 4H` |
 | `cruce_ema` (por defecto) | Sigue la tendencia: EMA rápida contra lenta | `--rapida 9 --lenta 21` |
 | `rsi` | Reversión: compra sobreventa, vende sobrecompra | `--periodo 14 --sobreventa 30 --sobrecompra 70` |
 | `bollinger` | Reversión a la media con bandas | `--periodo 20 --desv 2.0` |
@@ -62,44 +249,139 @@ cp estrategias/plantilla.py estrategias/mi_estrategia.py   # tu estrategia: camb
 
 Ninguna trae ventaja garantizada: son puntos de partida para medir, cambiar y volver a medir.
 
+**Qué dicen 2,5 años de datos (jun 2024 – dic 2026, BTCUSDT, comisiones incluidas, sin apalancamiento).**
+Con sus parámetros por defecto, `cruce_ema`, `rsi`, `bollinger` y `ruptura` pierden en 1H y 4H. `tendencia`
+(EMA 12/100 en 4H) ganó +212 % con una caída máxima de −29 %: ~3,7 % al mes de promedio, pero con meses de hasta
+−21 % y solo 55 % de meses en verde. Ganó en las dos mitades del periodo, solo 1 de 20 series al azar le igualó,
+y la misma regla ganó en ETH y SOL (con caídas más grandes). Reprodúcelo:
+
+```bash
+python backtest.py --estrategia tendencia --tf 4H --dias 900 --azar 20
+```
+
+Ninguna estrategia probada aquí da 10 % cada mes. Subir el apalancamiento para llegar ahí duplica las caídas
+(−56 % a 2x) sin duplicar la ganancia. Material educativo: un backtest no garantiza el futuro.
+
+## Pruebas antes del taller
+
+```bash
+python -m unittest -v              # 19 pruebas sin internet ni llaves: estrategias, backtest, órdenes y bot en papel
+python herramientas/ensayo.py      # ensayo general con Bitget real: conexión, backtest, bot en papel y tu cuenta (solo lee)
+```
+
+Ninguna de las dos manda órdenes. La prueba con dinero real la hace una persona a mano:
+`python bot.py --live --real --usdt 10 --cerrar-al-salir`.
+
 ## Estructura
 
 ```
-Bitget-Algoritmo-API/
+Bitget-Alg/
 ├── bot.py              ← el bot: corre cualquier estrategia en papel o en tu cuenta
 ├── backtest.py         ← prueba cualquier estrategia con velas reales de Bitget
 ├── estrategias/        ← estrategias base + plantilla (aquí construyes la tuya)
-├── guias/              ← guías paso a paso para asistentes (empieza aquí)
-├── herramientas/       ← utilidades generales
+├── guias/              ← guías paso a paso (empieza aquí)
+├── herramientas/
 │   ├── check_conexion.py     revisa tu API key (solo lectura)
 │   ├── descargar_datos.py    baja velas históricas de Bitget a data/bitget/
-│   ├── scan_edges.py         prueba familias de estrategias en muchos activos
-│   ├── significance_check.py ¿el resultado se distingue del azar?
-│   └── walkforward.py        validación walk-forward (entrenar → probar)
-├── strategies/         ← investigación avanzada: cross-sectional, market maker y más
+│   └── ensayo.py             ensayo general (nunca manda órdenes)
+├── shared/             ← cliente de Bitget, órdenes y salida de la terminal
+├── tests/              ← pruebas automáticas (python -m unittest)
 ├── scripts/            ← instalación en un paso (setup.sh / setup.ps1)
-├── shared/             ← cliente de Bitget, configuración y motor de backtest
-├── deploy/             ← Docker, systemd y Vercel
-├── api/  dashboard.html  vercel.json   ← panel y cron en Vercel (cross-sectional)
-├── Dockerfile  docker-compose.yml      ← contenedor del market maker
 └── .env.example        ← plantilla de variables (copia a .env)
 ```
 
 `data/` y `.env` están en `.gitignore`: tus datos y tus llaves nunca se suben.
 
-## Investigación avanzada
+## Usa este repo como base para tus desarrollos
 
-Estrategias más complejas, con su propio backtest y resultados documentados:
+El repo está separado en capas para que cambies una sin romper las otras:
 
-| Estrategia | Estado | Carpeta |
+```
+estrategias/   → QUÉ hacer   (señal +1 / -1 / 0)            ← aquí empiezas
+bot.py         → CUÁNDO      (ciclo, riesgo, stop, pérdida máxima)
+shared/        → CÓMO        (cliente firmado de Bitget, órdenes, motor de backtest)
+```
+
+### Crea tu estrategia en 3 pasos
+
+```bash
+cp estrategias/plantilla.py estrategias/mi_estrategia.py
+python backtest.py --estrategia mi_estrategia --azar 20      # mídela
+python bot.py --estrategia mi_estrategia                     # pruébala en papel
+```
+
+Una estrategia es un archivo con cuatro piezas; el bot y el backtest la encuentran sola por su nombre:
+
+```python
+from estrategias.indicadores import ema, rsi, sma, atr, maximo, minimo
+
+DESCRIPCION = "Mi idea en una línea"
+PARAMS = {"rapida": 9, "lenta": 21}          # se cambian con --rapida 12
+
+def velas_necesarias(p):                     # cuántas velas cerradas necesita
+    return p["lenta"] + 1
+
+def senal(velas, p, pos):                    # velas: [{ts, open, high, low, close, volumen}, ...]
+    cierres = [v["close"] for v in velas]
+    return 1 if ema(cierres, p["rapida"])[-1] > ema(cierres, p["lenta"])[-1] else -1
+```
+
+### Usa el cliente de Bitget en tu propio código
+
+```python
+from shared.config import client_from_env
+
+publico = client_from_env(public_only=True)        # sin llaves: precios y velas
+velas = publico.get_kline("BTCUSDT", granularity="1H", limit=200)
+libro = publico.get_depth("BTCUSDT", limit=20)
+
+cliente = client_from_env()                        # con tu .env
+print(cliente.get_account())                       # saldo
+print(cliente.get_positions("BTCUSDT"))            # posiciones
+```
+
+Métodos disponibles en `shared/bitget_client.py`: `get_tickers`, `get_depth`, `get_kline`, `get_instruments`, `get_recent_fills`, `get_funding_rate`, `get_account`, `get_positions`, `set_leverage`, `place_order`, `cancel_order`, `cancel_all_orders`, `get_pending_orders`, `close_positions`.
+
+### Ideas para seguir
+
+- **Otro activo o temporalidad:** `--symbol ETHUSDT --tf 4H`, sin tocar código.
+- **Filtros de riesgo:** tamaño por volatilidad con `atr`, horario de operación, no operar con funding alto.
+- **Validación seria:** `python backtest.py --dias 900 --azar 20` en varios activos y temporalidades.
+- **Varias monedas a la vez:** corre un bot por símbolo, cada uno en su terminal.
+- **Dejarlo corriendo:** `nohup` y un servidor, en la [guía 5](guias/05-despliegue.md).
+- **Alertas:** manda cada operación a Telegram o Discord desde `bot.py`.
+
+### Antes de subir cambios
+
+```bash
+python -m unittest -v              # pruebas sin internet ni llaves
+python herramientas/ensayo.py      # ensayo con Bitget real: solo lee, nunca manda órdenes
+```
+
+Trabaja en una rama (`git checkout -b mi-estrategia`) y abre un Pull Request a este repo si quieres compartir tu estrategia con la comunidad. Nunca incluyas `.env`, llaves ni capturas de tu cuenta.
+
+## Errores comunes
+
+| Código | Qué pasa | Solución |
 |---|---|---|
-| Cross-sectional momentum | ✅ Única que superó su prueba de azar | [`cross_sectional`](strategies/cross_sectional/) |
-| Market maker por volatilidad | 🟡 Breakeven: genera volumen sin perder | [`mm_bitget`](strategies/mm_bitget/) |
-| Trend-following (cruce de EMAs) | 🟡 Robusto en XLM, no en ETH | [`trend_following`](strategies/trend_following/) |
-| Momentum multi-timeframe | ❌ Sin ventaja robusta | [`momentum_mtf`](strategies/momentum_mtf/) |
-| Funding carry, pares ETH/BTC, reversión con régimen | 📝 Ideas sin implementar | [`strategies/`](strategies/) |
+| `40006` | Key de otro entorno | Key de Demo con `BITGET_DEMO=0`, o key real con `BITGET_DEMO=1` |
+| `40099` | *exchange environment is incorrect* | Key real con `BITGET_DEMO=1`: cámbialo a `BITGET_DEMO=0` |
+| `40009` | Firma inválida | Revisa `BITGET_SECRET_KEY` completo, sin espacios ni comillas, y la hora de tu computadora |
+| `40011` / `40012` | Passphrase o key incorrecta | La passphrase no se recupera: borra la key y crea otra |
+| `40014` | Falta un permiso | La key necesita trading (lectura y escritura) |
+| `40035` | KYC pendiente | Completa la verificación de identidad |
+| `40037` | La key no existe | La copiaste incompleta o la borraste |
+| `40085` | Cuenta en modo clásico | Cambia tu cuenta a Cuenta Unificada (UTA) |
 
-Detalle de cada una, con comandos y resultados: [guía 04](guias/04-estrategias.md).
+Lista completa y FAQ: [guía 6](guias/06-seguridad-y-faq.md).
+
+## Torneo de trading Bitget: equipo CriptoUNAM
+
+Compite con lo que construyas aquí. Inscríbete con el equipo de CriptoUNAM (código **8N38YYRS**):
+
+<p><a href="https://www.bitget.com/es/activity/competitionNew/f81cc854704753a88164042c970fe69d?teamId=1530&name=BGUSER-8N38YYRS&clacCode=8N38YYRS"><img src="guias/img/qr-torneo.svg" width="160" alt="QR para inscribirte al torneo de Bitget con el equipo CriptoUNAM"></a></p>
+
+👉 [Inscribirme al torneo](https://www.bitget.com/es/activity/competitionNew/f81cc854704753a88164042c970fe69d?teamId=1530&name=BGUSER-8N38YYRS&clacCode=8N38YYRS)
 
 ## Licencia
 

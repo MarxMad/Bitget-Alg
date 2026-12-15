@@ -8,7 +8,8 @@ No necesita llaves.
     python backtest.py --estrategia ruptura --canal 30    # cambia un parámetro
     python backtest.py --estrategia rsi --azar 20         # ¿le gana al azar?
     python backtest.py --todas                            # compara todas las estrategias
-    python backtest.py --csv data/bitget/BTCUSDT_1H.csv   # más historia (herramientas/descargar_datos.py)
+    python backtest.py --estrategia tendencia --tf 4H --dias 900   # más historia (2,5 años)
+    python backtest.py --csv data/bitget/BTCUSDT_1H.csv   # historia guardada (herramientas/descargar_datos.py)
 
 Usa la MISMA función `senal` que bot.py, vela por vela, así que lo que ves aquí
 es lo que haría el bot. Cobra comisión en cada cambio de posición y separa el
@@ -35,6 +36,13 @@ def bajar_velas(symbol, tf, n=1000):
     """Las últimas n velas cerradas (Bitget entrega hasta 1000 sin paginar)."""
     rows = unwrap(ok(BitgetClient().get_kline(symbol, tf, limit=n)))
     return estrategias.velas_de_bitget(rows)[:-1]   # la última sigue abierta
+
+
+def bajar_historia(symbol, tf, dias):
+    """Más de 1000 velas: pagina el historial público de Bitget (tarda unos segundos)."""
+    from herramientas.descargar_datos import fetch_symbol
+    rows = fetch_symbol(BitgetClient(), symbol, tf, dias)
+    return estrategias.velas_de_bitget(rows)[:-1]
 
 
 def leer_csv(ruta):
@@ -113,12 +121,14 @@ def main():
     ap.add_argument("--estrategia", default="cruce_ema")
     ap.add_argument("--symbol", default="BTCUSDT")
     ap.add_argument("--tf", default="1H", choices=TFS)
+    ap.add_argument("--dias", type=int, default=0, help="bajar N días de historia (más de 1000 velas)")
     ap.add_argument("--csv", help="usar un CSV de herramientas/descargar_datos.py en lugar de bajar velas")
     ap.add_argument("--azar", type=int, default=0, metavar="N", help="repetir sobre N series barajadas")
     ap.add_argument("--todas", action="store_true", help="comparar todas las estrategias con sus parámetros por defecto")
     a, extra = ap.parse_known_args()
 
-    velas = leer_csv(a.csv) if a.csv else bajar_velas(a.symbol, a.tf)
+    velas = leer_csv(a.csv) if a.csv else bajar_historia(a.symbol, a.tf, a.dias) if a.dias \
+        else bajar_velas(a.symbol, a.tf)
     dias = len(velas) / VELAS_POR_DIA.get(a.tf, 24)
     print(f"\n{a.csv or a.symbol} · {len(velas)} velas de {a.tf} (~{dias:.0f} días) · comisión {COMISION:.2%} por lado")
     mantener = velas[-1]["close"] / velas[0]["close"] - 1
@@ -132,7 +142,8 @@ def main():
             print(f"{nombre}: {getattr(est, 'DESCRIPCION', '')}")
             print("  parámetros: " + ", ".join(f"{k}={v}" for k, v in p.items()) + "\n")
         if est.velas_necesarias(p) * 2 > len(velas):
-            print(f"  {nombre}: necesita {est.velas_necesarias(p)} velas por decisión; hay muy pocas.\n")
+            print(f"  {nombre}: necesita {est.velas_necesarias(p)} velas por decisión; hay muy pocas. "
+                  f"Agrega --dias 365 para bajar más historia.\n")
             continue
         corte = len(velas) * 2 // 3
         todo = resumen(*simular(est, p, velas))

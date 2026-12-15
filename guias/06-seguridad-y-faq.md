@@ -16,6 +16,7 @@
 | Código | Significa | Qué hacer |
 |---|---|---|
 | `40006` | API key inválida o de otro entorno | ¿Demo API key sin `BITGET_DEMO=1`? ¿O key real con `BITGET_DEMO=1`? |
+| `40099` | *exchange environment is incorrect* | Key real con `BITGET_DEMO=1` (o Demo con `0`). Con key real pon `BITGET_DEMO=0`. |
 | `40009` | Firma inválida | Revisa `BITGET_SECRET_KEY`: sin espacios, sin comillas, completo. Revisa la hora de tu computadora. |
 | `40011` / `40012` | Passphrase o key incorrecta | La passphrase no se recupera: borra la key y crea otra. |
 | `40014` | Falta un permiso | Crea la key con permiso de trading (lectura y escritura). |

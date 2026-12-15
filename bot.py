@@ -30,6 +30,7 @@ from backtest import parametros
 from shared.bitget_client import unwrap
 from shared.config import client_from_env, is_demo, missing_credentials
 from shared.orders import BitgetError, load_specs, ok, qty_for
+from shared import consola as C
 
 log = logging.getLogger("bot")
 SEG = {"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1H": 3600, "4H": 14400}
@@ -50,6 +51,7 @@ class Bot:
         self.entrada = None
         self.pnl = 0.0        # P&L realizado de la sesión (papel)
         self.qty = None
+        self.operaciones = 0  # posiciones abiertas en la sesión
         self.ultima_vela = None
 
     # ─── datos ──────────────────────────────────────────────────────────────
@@ -71,8 +73,10 @@ class Bot:
         if r.get("code") != "00000":
             log.warning(f"No pude fijar apalancamiento ({r.get('msg')}); sigo con el actual.")
         eq = float((ok(self.cli.get_account()).get("data") or {}).get("accountEquity") or 0)
-        log.info(f"Cuenta {'DEMO' if is_demo() else 'REAL'} · equity {eq:,.2f} USDT · "
-                 f"modo {'cobertura' if self.hedge else 'una dirección'}")
+        log.info(f"{C.negritas('Cuenta ' + ('DEMO' if is_demo() else 'REAL'))}{C.SEP}"
+                 f"saldo {C.cian(f'{eq:,.2f} USDT')}{C.SEP}"
+                 f"modo {'cobertura' if self.hedge else 'una dirección'}{C.SEP}"
+                 f"apalancamiento {self.a.apalancamiento}x")
         p = self.posicion_real()
         if p:
             self.pos, self.entrada = p
@@ -91,12 +95,13 @@ class Bot:
         ganancia = (px / self.entrada - 1) * self.pos * self.a.usdt
         if self.a.live:
             ok(self.cli.close_positions(self.a.symbol))
-            log.info(f"  ✖ Cierro {'largo' if self.pos > 0 else 'corto'} ({motivo}) ~{ganancia:+.2f} USDT")
+            log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {px:,.2f} · {motivo}",
+                              C.fondo_amarillo) + f"  ~{C.dinero(ganancia)}")
         else:
             costo = self.a.usdt * 0.0006 * 2
             self.pnl += ganancia - costo
-            log.info(f"  ✖ [PAPEL] Cierro {'largo' if self.pos > 0 else 'corto'} ({motivo}) "
-                     f"{ganancia - costo:+.2f} USDT con comisiones")
+            log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {px:,.2f} · {motivo}",
+                              C.fondo_amarillo) + f"  {C.dinero(ganancia - costo)} {C.gris('con comisiones · papel')}")
         self.pos, self.entrada = 0, None
 
     def abrir(self, lado, px):
@@ -105,14 +110,18 @@ class Bot:
         if self.a.live:
             kw = {"pos_side": "long" if lado > 0 else "short"} if self.hedge else {}
             r = ok(self.cli.place_order(self.a.symbol, "BUY" if lado > 0 else "SELL", "MARKET", qty, **kw))
-            log.info(f"  ✔ Abro {nombre} {qty} {self.a.symbol} a mercado · orden {r['data'].get('orderId')}")
+            log.info(C.evento(f"✔ ABRO {nombre}", f"{qty} {self.a.symbol} a mercado · orden {r['data'].get('orderId')}",
+                              C.fondo_verde if lado > 0 else C.fondo_rojo))
+            log.info(C.gris("   ↳ compruébalo en Bitget: Futuros → USDT-M → pestaña Posiciones"))
             time.sleep(1)
             real = self.posicion_real()
             self.entrada = real[1] if real else px
         else:
-            log.info(f"  ✔ [PAPEL] Abro {nombre} {qty} {self.a.symbol} a {px:,.4f}")
+            log.info(C.evento(f"✔ ABRO {nombre}", f"{qty} {self.a.symbol} a {px:,.2f}",
+                              C.fondo_verde if lado > 0 else C.fondo_rojo) + "  " + C.gris("papel: orden simulada"))
             self.entrada = px
         self.pos = lado
+        self.operaciones += 1
 
     # ─── ciclo ──────────────────────────────────────────────────────────────
     def ciclo(self):
@@ -122,9 +131,10 @@ class Bot:
             raise ValueError(f"senal() devolvió {lado}; debe ser 1, -1 o 0")
         px = self.precio()
         flotante = (px / self.entrada - 1) * self.pos * self.a.usdt if self.pos else 0.0
-        estado = {1: "largo", -1: "corto", 0: "sin posición"}[self.pos]
-        extra = f" · {self.est.info(velas, self.p)}" if hasattr(self.est, "info") else ""
-        log.info(f"{self.a.symbol} {px:,.4f}{extra} · señal {LADO[lado]} · {estado} {flotante:+.2f} USDT")
+        estado = {1: "en largo", -1: "en corto", 0: "sin posición"}[self.pos]
+        extra = f"{C.SEP}{self.est.info(velas, self.p)}" if hasattr(self.est, "info") else ""
+        log.info(f"{C.negritas(self.a.symbol)} {C.cian(f'{px:,.2f}')}{extra}{C.SEP}"
+                 f"señal {C.senal(lado)}{C.SEP}{estado} {C.dinero(flotante)}")
 
         if self.pos and flotante < -self.a.usdt * self.a.stop:
             self.cerrar(px, f"stop {self.a.stop:.0%}")
@@ -134,18 +144,25 @@ class Bot:
             return
         self.bloqueado = None
         if self.pnl < -self.a.usdt * self.a.perdida_max:
-            raise SystemExit(f"🛑 Pérdida de la sesión {self.pnl:.2f} USDT: me detengo.")
+            raise SystemExit(C.evento("🛑 ALTO", f"pérdida de la sesión {self.pnl:.2f} USDT: me detengo.", C.fondo_rojo))
         if lado != self.pos:
             self.cerrar(px, "cambio de señal")
             if lado:
                 self.abrir(lado, px)
 
     def correr(self):
-        modo = "DEMO con órdenes reales" if self.a.live and is_demo() else \
-               "⚠️  REAL, DINERO DE VERDAD" if self.a.live else "PAPEL (simulado)"
+        modo = C.amarillo("DEMO · órdenes en el entorno de prueba") if self.a.live and is_demo() else \
+               C.fondo_rojo(" ⚠  REAL · DINERO DE VERDAD ") if self.a.live else \
+               C.verde("PAPEL · precios reales, órdenes simuladas")
         params = ", ".join(f"{k}={v}" for k, v in self.p.items())
-        log.info(f"Bot · {self.a.estrategia} ({params}) · {modo} · {self.a.symbol} {self.a.tf} · "
-                 f"{self.a.usdt} USDT por operación")
+        print(C.encabezado("BOT DE TRADING · CriptoUNAM × Bitget", [
+            ("Estrategia", f"{C.negritas(self.a.estrategia)} ({params})"),
+            ("Mercado", f"{self.a.symbol} · velas de {self.a.tf} · revisa cada {self.a.cada} s"),
+            ("Modo", modo),
+            ("Tamaño", f"{self.a.usdt:g} USDT por operación · apalancamiento {self.a.apalancamiento}x"),
+            ("Frenos", f"stop {self.a.stop:.0%} por operación · pérdida máx. {self.a.perdida_max:.0%} de la sesión"),
+            ("Leyenda", f"{C.senal(1)}  {C.senal(-1)}  {C.senal(0)}   ·   Ctrl+C lo detiene"),
+        ]), flush=True)
         if self.a.live:
             self.preparar_cuenta()
         while True:
@@ -181,7 +198,7 @@ def main():
     est = estrategias.cargar(a.estrategia)
     p = parametros(est, extra, ap)
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+    logging.basicConfig(level=logging.INFO, format=C.gris("%(asctime)s") + C.SEP + "%(message)s", datefmt="%H:%M:%S")
     load_dotenv()
     if "rapida" in p and p["lenta"] <= p["rapida"]:
         ap.error("--lenta debe ser mayor que --rapida")
@@ -204,7 +221,8 @@ def main():
         elif a.live and bot.pos:
             log.info("La posición sigue abierta en Bitget. Ciérrala en la app o corre con --cerrar-al-salir.")
     if not a.live:
-        log.info(f"Resultado en papel: {bot.pnl:+.2f} USDT realizados.")
+        log.info(f"{C.negritas('Resultado en papel')}{C.SEP}{bot.operaciones} {'operación' if bot.operaciones == 1 else 'operaciones'}{C.SEP}"
+                 f"{C.dinero(bot.pnl)} realizados")
 
 
 if __name__ == "__main__":

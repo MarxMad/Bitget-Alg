@@ -1,91 +1,59 @@
-# 5 · Despliegue
+# 5 · De papel a real, y dejarlo corriendo
 
-Tiempo: unos 20 minutos. Requiere tu `.env` con la Demo API key ([guía 2](02-api-key-demo.md)).
+Tiempo: unos 15 minutos. Requiere tu `.env` con la API key ([guía 2](02-api-key-demo.md)).
 
-Desplegar es pasar de "funciona en mi backtest" a "corre solo, con límites, y sé qué está haciendo". Se hace en tres escalones, y no se salta ninguno:
+Se pasa por tres escalones y no se salta ninguno:
 
 ```
- 1. PAPEL            2. DEMO                     3. REAL
- simula órdenes      órdenes reales en el        dinero real
- en tu laptop        entorno demo de Bitget      (fuera del taller)
- sin --live          BITGET_DEMO=1  + --live     BITGET_DEMO=0 + --live
+ 1. PAPEL                 2. DEMO (opcional)              3. REAL
+ sin --live               BITGET_DEMO=1 + --live          BITGET_DEMO=0 + --live --real
+ órdenes simuladas        órdenes en el entorno demo       dinero de verdad, con poco
 ```
 
-## 1. Preflight: revisa antes de operar
+## 1. Revisa antes de operar
 
 ```bash
-python strategies/mm_bitget/preflight.py
+source .venv/bin/activate
+python herramientas/check_conexion.py
 ```
 
-Revisa credenciales, firma, saldo y si la cuenta puede colocar órdenes. Para eso coloca una orden *post-only* muy lejos del precio (no se puede llenar) y la cancela de inmediato.
+Solo lee: precio, libro de órdenes, tu saldo y tus posiciones. Debe terminar en `🎉 Tu API key funciona`.
 
-```
-  ✅ credenciales en .env         completas · firma HMAC · DEMO
-  ✅ API pública                  XLM a 0.2841
-  ✅ autenticación                firma HMAC válida
-  ✅ balance                      equity $50000.00
-  ✅ permiso de trading           la cuenta puede colocar órdenes
-```
-
-## 2. Escalón 1: papel
-
-Sin `--live`, el bot lee precios reales pero **simula** las órdenes en tu computadora:
+## 2. Papel
 
 ```bash
-python -m strategies.mm_bitget.strategy --once      # un ciclo y termina
-python -m strategies.mm_bitget.strategy             # sigue corriendo (Ctrl+C para parar)
+python bot.py --estrategia cruce_ema --usdt 10
 ```
 
-Mientras corre, abre [localhost:8080/status](http://localhost:8080/status) para ver su estado: cotizaciones, inventario, P&L y errores.
-
-## 3. Escalón 2: demo
-
-Con `BITGET_DEMO=1` en tu `.env`, `--live` manda órdenes **de verdad** al entorno demo de Bitget. Las ves aparecer en la app, en modo Demo.
+## 3. Real, con poco
 
 ```bash
-python -m strategies.mm_bitget.strategy --live --symbols BTCUSDT
+python bot.py --estrategia cruce_ema --live --real --usdt 10 --cerrar-al-salir
 ```
 
-Déjalo correr unos minutos, revisa en la app tus órdenes abiertas y detenlo con **Ctrl+C**.
+Cuando veas `✔ ABRO`, confírmalo en Bitget: **Futuros → USDT-M → pestaña Posiciones**. `Ctrl+C` detiene el bot y, con `--cerrar-al-salir`, cierra la posición.
 
 ## Los frenos del bot
 
-Un bot sin frenos es la forma más rápida de perder una cuenta. El market maker trae estos, en `strategies/mm_bitget/core.py`:
-
-| Freno | Qué hace | Valor por defecto |
+| Freno | Opción | Por defecto |
 |---|---|---|
-| Pérdida diaria máxima | Si pierde ese % del saldo en el día, cancela todo y se detiene. | 10 % |
-| Inventario máximo | Deja de cotizar el lado que haría crecer una posición ya grande. | 10 órdenes |
-| Apalancamiento total | Tope a la exposición total. | 5x |
-| Tamaño por riesgo | Ajusta el tamaño de las órdenes a tu saldo en cada ciclo, para que la variación diaria esperada no pase de ese % del saldo. | 3 % |
-| Solo *post-only* | Nunca toma liquidez ni puede cruzarse con sus propias órdenes. | siempre |
+| Tamaño fijo por operación | `--usdt` | 50 USDT (en el taller usamos 10) |
+| Stop por operación | `--stop` | 2 % |
+| Pérdida máxima de la sesión | `--perdida-max` | 10 %: el bot se detiene |
+| Apalancamiento | `--apalancamiento` | 2x |
+| La key | — | Nunca con permiso de retiro |
 
-**Kill-switch manual:** Ctrl+C detiene el bot. Para cerrar todo de inmediato, cancela las órdenes y cierra posiciones desde la app.
+## Dejarlo corriendo
 
-## 4. En un contenedor (Docker)
-
-Así corre en un servidor 24/7. El contenedor arranca en papel por defecto.
+El bot corre mientras la terminal esté abierta. Para que siga aunque cierres la ventana:
 
 ```bash
-docker compose up --build -d                       # construye y arranca
-docker compose logs -f market-maker                # ver logs
-curl -s localhost:8080/status | python3 -m json.tool
-docker compose down                                # detener
+# macOS / Linux
+nohup python bot.py --estrategia tendencia --tf 4H --live --real --usdt 10 > bot.log 2>&1 &
+tail -f bot.log          # ver lo que hace
+pkill -f bot.py          # detenerlo
 ```
 
-Para pasar a demo o real se edita `MM_ARGS` en `docker-compose.yml` (`"--live"`), nunca el código. Más detalle, incluido cómo rentar un servidor: [`deploy/DOCKER.md`](../deploy/DOCKER.md).
-
-## 5. Estrategias diarias: GitHub Actions o Vercel
-
-El cross-sectional momentum rebalancea una vez al día, así que no necesita un servidor encendido:
-
-- **GitHub Actions:** `.github/workflows/rebalance.yml` lo corre cada día a las 07:10 UTC.
-- **Vercel:** `api/rebalance.py` como cron y `dashboard.html` como panel. Ver [`deploy/VERCEL.md`](../deploy/VERCEL.md).
-
-Las llaves van en los *secrets* de GitHub o en las variables de entorno de Vercel, nunca en el código.
-
-## Para seguir practicando
-
-Deja tu bot corriendo en **demo** unos días y revisa cada tanto [localhost:8080/status](http://localhost:8080/status): cuánto volumen hizo, cuánto ganó o perdió y si se activó algún freno. Es la mejor forma de entender cómo se comporta antes de pensar en dinero real.
+Si apagas la laptop, el bot se detiene. Para que corra 24/7 necesitas un servidor; empieza siempre con poco y revisa `bot.log` todos los días.
 
 ← [4 · Catálogo de estrategias](04-estrategias.md) · Siguiente: [6 · Seguridad, errores y FAQ →](06-seguridad-y-faq.md)

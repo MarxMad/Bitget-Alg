@@ -26,6 +26,7 @@ SYMBOL = os.getenv("BITGET_TEST_SYMBOL", "BTCUSDT")
 # Códigos de error frecuentes y qué hacer con cada uno.
 AYUDA = {
     "40006": "API key inválida o de otro entorno. ¿Usas una Demo API key con BITGET_DEMO=1?",
+    "40099": "Entorno equivocado: tu key es REAL y tienes BITGET_DEMO=1 (o al revés). Con key real pon BITGET_DEMO=0 en .env.",
     "40009": "Firma inválida: revisa BITGET_SECRET_KEY (sin espacios ni comillas de más).",
     "40011": "Passphrase incorrecta (BITGET_PASSPHRASE). No se puede recuperar: crea otra key.",
     "40012": "API key o passphrase incorrecta.",

@@ -8,7 +8,6 @@ Tiempo: unos 15 minutos.
 |---|---|---|
 | Python | 3.10 o mayor (recomendado 3.12) | `python3 --version` |
 | Git | cualquiera | `git --version` |
-| Docker *(opcional)* | cualquiera | `docker --version` |
 
 ¿No los tienes?
 - **macOS:** `brew install python git` (instala [Homebrew](https://brew.sh) primero).

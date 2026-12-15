@@ -9,7 +9,7 @@ Síguelas en orden. Cada una dice cuánto tarda y cómo saber que terminaste.
 | 2 | [Tu API key](02-api-key-demo.md) | 10 min | La parte privada también sale en ✅ |
 | 3 | [Datos y backtest](03-datos-y-backtest.md) | 30 min | Corriste un backtest y entiendes por qué el resultado de train ≠ test |
 | 4 | [Catálogo de estrategias](04-estrategias.md) | lectura | Sabes cuál probar y por qué |
-| 5 | [Despliegue](05-despliegue.md) | 20 min | Tu bot corrió un ciclo en papel y uno con dinero real (10 USDT) |
+| 5 | [De papel a real](05-despliegue.md) | 15 min | Tu bot corrió un ciclo en papel y uno con dinero real (10 USDT) |
 | 6 | [Seguridad, errores y FAQ](06-seguridad-y-faq.md) | consulta | — |
 | 7 | [Tu bot en 5 pasos](07-tu-bot-en-5-pasos.md) | 20 min | `python bot.py --live --real --usdt 10` colocó una orden y probaste otra estrategia |
 

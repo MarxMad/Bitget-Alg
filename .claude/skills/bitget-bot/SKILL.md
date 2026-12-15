@@ -60,4 +60,4 @@ Para la demostración en vivo, `--tf 1m --rapida 3 --lenta 8` cambia de lado má
 3. Prueba: `python backtest.py --estrategia <nombre> --azar 20`. Mira entrenamiento y prueba por separado. Si muchas series al azar ganan igual, no hay ventaja.
 4. Si sobrevive, córrela en papel con `python bot.py --estrategia <nombre>` y después con dinero real y monto pequeño: `--live --real --usdt 10`.
 5. No toques las órdenes en `bot.py` para cambiar la regla. Si necesitas órdenes nuevas, usa `shared/orders.py`: `qty_for()` redondea la cantidad a las reglas del contrato y `signed_notional()` lee el tamaño de una posición.
-6. Investigación avanzada (pandas, walk-forward) en `strategies/` y `herramientas/`. Ideas sin implementar: `pairs_eth_btc`, `funding_carry`, `regime_mean_reversion`, `volatility_breakout`.
+6. Para medir si una estrategia tiene ventaja: `python backtest.py --estrategia <nombre> --dias 900 --azar 20`.

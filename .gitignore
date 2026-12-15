@@ -48,3 +48,22 @@ presentacion/
 !.claude/skills/
 .vscode/
 .idea/
+
+# ── Solo para profesores (no se sube: los asistentes no lo usan) ─────────────
+# Investigación, despliegue y bots de demostración. Se quedan en la compu.
+strategies/
+bots/
+api/
+deploy/
+dashboard.html
+vercel.json
+.vercelignore
+requirements-vercel.txt
+Dockerfile
+docker-compose.yml
+.dockerignore
+.github/
+shared/backtest_engine.py
+herramientas/scan_edges.py
+herramientas/significance_check.py
+herramientas/walkforward.py
