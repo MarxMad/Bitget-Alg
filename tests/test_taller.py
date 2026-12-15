@@ -248,6 +248,14 @@ class HorarioDeOperacion(unittest.TestCase):
         self.assertEqual(falso.ordenes, [])
 
 
+class SinMargen(unittest.TestCase):
+    def test_reconoce_falta_de_margen(self):
+        from shared.orders import BitgetError
+        self.assertTrue(bot.sin_margen(BitgetError("40762", "The order amount exceeds the balance")))
+        self.assertTrue(bot.sin_margen(BitgetError("99999", "Insufficient balance")))
+        self.assertFalse(bot.sin_margen(BitgetError("40774", "unilateral position type")))
+
+
 class Seguridad(unittest.TestCase):
     def correr_main(self, argv, env):
         with mock.patch.object(sys, "argv", ["bot.py"] + argv), mock.patch.dict(os.environ, env, clear=False), \

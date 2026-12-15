@@ -10,6 +10,8 @@ Es el repo del **Taller de Trading Algorítmico CriptoUNAM × Bitget** (15 de di
 
 ## Contenido
 
+- [⚡ Comandos importantes](#-comandos-importantes) · [🚀 El ejemplo corto del taller: 5 bots en 5 minutos](#-el-ejemplo-corto-del-taller-5-bots-en-5-minutos)
+
 1. [Qué necesitas](#1-qué-necesitas)
 2. [Instalación](#2-instalación)
 3. [Tutorial: saca tu API key de Bitget](#3-tutorial-saca-tu-api-key-de-bitget)
@@ -49,6 +51,76 @@ Cuenta **real** (`BITGET_DEMO=0` en `.env`). Antes de cada sesión: `source .ven
 | Confirmar en Bitget | **Futuros → USDT-M → pestaña Posiciones** |
 
 > Los comandos con `--real` operan **dinero de verdad**. Empieza con 10 USDT por bot y nunca actives el permiso de retiro en tu key.
+
+## 🚀 El ejemplo corto del taller: 5 bots en 5 minutos
+
+Ya instalado el repo y con tu key en `.env` ([pasos 2 a 4](#2-instalación)):
+
+```bash
+source .venv/bin/activate
+python herramientas/check_conexion.py      # 1. tu key funciona y ves tu saldo
+python flota.py --emas --capital           # 2. cuánto pide: ~30 USDT de margen para 5 bots de 10 USDT
+python flota.py --emas                     # 3. en papel: mira cómo deciden (Ctrl+C para salir)
+python flota.py --emas --modo real         # 4. REAL: 5 posiciones abiertas en segundos
+```
+
+Antes de abrir nada, en modo real la flota revisa tu margen libre:
+
+```
+Margen libre en tu cuenta 371.48 USDT · la flota pide 30.05 USDT (24.04 de margen + lo que pueden perder antes de sus frenos)
+ema-btc  ┃ 10:46:59 │  ✔ ABRO CORTO  0.0002 BTCUSDT a mercado · orden 1234…
+ema-eth  ┃ 10:47:00 │  ✔ ABRO CORTO  0.01 ETHUSDT a mercado · orden 1234…
+ema-sol  ┃ 10:47:00 │  ✔ ABRO LARGO  0.1 SOLUSDT a mercado · orden 1234…
+ema-xrp  ┃ 10:47:00 │  ✔ ABRO LARGO  13 XRPUSDT a mercado · orden 1234…
+ema-doge ┃ 10:47:01 │  ✔ ABRO LARGO  223 DOGEUSDT a mercado · orden 1234…
+ema-btc  ┃ 10:47:21 │ BTCUSDT 44,910.000 │ EMA9 44,900.888 · EMA21 44,909.895 │ señal ▼ CORTO │ en corto +0.004 USDT
+ema-xrp  ┃ 10:47:21 │ XRPUSDT 0.74490 │ EMA9 0.74471 · EMA21 0.74452 │ señal ▲ LARGO │ en largo -0.001 USDT
+```
+
+Confírmalo en Bitget: **Futuros → USDT-M → pestaña Posiciones**. `Ctrl+C` detiene los 5 (las posiciones siguen abiertas: ciérralas en la app, o agrega `--cerrar-al-salir` a cada línea de `flota.emas.txt`).
+
+Lo nuevo para el taller:
+
+| Mejora | Qué ves |
+|---|---|
+| `flota.py --emas` | 5 bots de `cruce_ema` en 1m (BTC, ETH, SOL, XRP, DOGE): abren en su primer ciclo |
+| Más decimales | Precios con un decimal más (`44,910.000`, `0.74490`) y ganancias con 3 (`+0.004 USDT`): se ve cada movimiento |
+| Revisión de margen | Antes de operar en real, la flota compara tu margen libre con lo que pide |
+| Sin margen, sin caídas | Si Bitget rechaza una orden por saldo, ese bot avisa y reintenta en 5 min; los demás siguen |
+| Horario | `--horario 09:00-16:00 --dias lun-vie` en cualquier línea |
+
+### ¿Y si mi cuenta no tiene margen para las 5 órdenes?
+
+| Margen libre | Qué pasa |
+|---|---|
+| Alcanza todo (margen + pérdidas hasta los frenos) | Arranca normal |
+| Alcanza para abrir, pero sin colchón | Avisa `⚠` y arranca |
+| No alcanza para abrir todas | **No arranca** y te dice qué hacer. Con `--forzar` arranca de todos modos |
+
+Con `--forzar`, o si el margen se acaba mientras corre, Bitget rechaza la orden del bot que ya no cabe. Ese bot muestra
+`✖ SIN MARGEN … Reintento en 5 min.`, no abre nada y no se cae; los que sí abrieron siguen operando normal. Para que quepan
+todos: baja `--usdt`, sube `--apalancamiento`, quita bots de la lista o agrega saldo. Si tu key no tiene permiso de
+lectura, la flota no puede ver tu saldo: avisa y no revisa.
+
+### Estadísticas de la flota de EMAs
+
+Backtest de `cruce_ema` en velas de 1 minuto, últimos 3 días, comisión 0.06 % por lado (`python backtest.py --estrategia cruce_ema --tf 1m --dias 3 --symbol BTCUSDT`):
+
+| Mercado | Operaciones (3 días) | Por hora | Ganadoras | Resultado sobre la posición | Con 10 USDT |
+|---|---|---|---|---|---|
+| BTCUSDT | 204 | 2.8 | 18 % | −22.8 % | −2.28 USDT |
+| ETHUSDT | 200 | 2.8 | 18 % | −23.4 % | −2.34 USDT |
+| SOLUSDT | 225 | 3.1 | 17 % | −30.7 % | −3.07 USDT |
+| XRPUSDT | 218 | 3.0 | 14 % | −29.0 % | −2.90 USDT |
+| DOGEUSDT | 209 | 2.9 | 19 % | −28.0 % | −2.80 USDT |
+| **Los 5** | **1,056** | **~15** | | | **−13.39 USDT en 3 días** |
+
+Cómo leerlo:
+
+- **La pérdida es casi exactamente la comisión.** Cada operación paga 0.12 % (entrar y salir): 204 operaciones × 0.12 % = 24.5 %, y BTC perdió 22.8 %. La regla no gana ni pierde por sí sola; lo que se come el resultado es operar tanto.
+- **Para una demo de una hora:** ~15 operaciones entre los 5 bots, unos **0.20 USDT** de comisiones. Barato para verlo funcionar; caro para dejarlo días.
+- **Solo 1 de cada 5 operaciones gana**, pero las ganadoras son más grandes: es lo normal en seguimiento de tendencia.
+- **Para dejar corriendo** usa `tendencia` en 4H: unas 2 operaciones al mes y la única que ganó en entrenamiento y prueba ([tabla completa](#qué-estrategia-correr-en-real)).
 
 ---
 

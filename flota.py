@@ -89,7 +89,7 @@ def mercados_repetidos(bots):
 
 
 # ─── capital ────────────────────────────────────────────────────────────────
-def capital(bots):
+def capital(bots, imprimir=True):
     """Tabla de lo que pide cada bot: margen de la posición + lo que puede perder antes de su freno."""
     from shared.bitget_client import unwrap
     from shared.config import client_from_env
@@ -116,13 +116,15 @@ def capital(bots):
         aviso = C.amarillo(" ← sube al mínimo del contrato") if nocional > usdt * 1.06 else ""
         filas.append((nombre, sym, f"{usdt:g}", f"{nocional:,.2f}{aviso}", f"{lev}x", f"{margen:,.2f}", f"{riesgo:,.2f}"))
 
+    minimo = tot_margen + tot_riesgo
+    if not imprimir:
+        return minimo, tot_margen
     enc = ("Bot", "Mercado", "--usdt", "Posición real", "Apal.", "Margen", "Pérdida máx.")
     anchos = [max(len(ANSI.sub("", str(f[i]))) for f in filas + [enc]) for i in range(len(enc))]
     linea = lambda f: "  ".join(str(c) + " " * (anchos[i] - len(ANSI.sub("", str(c)))) for i, c in enumerate(f))
     print(C.negritas(linea(enc)))
     for f in filas:
         print(linea(f))
-    minimo = tot_margen + tot_riesgo
     print()
     print(f"  Margen de todas las posiciones abiertas a la vez   {C.cian(f'{tot_margen:,.2f} USDT')}")
     print(f"  Lo que pueden perder antes de que paren sus frenos {C.cian(f'{tot_riesgo:,.2f} USDT')}")
@@ -133,6 +135,40 @@ def capital(bots):
     rep = mercados_repetidos(bots)
     if rep:
         print(C.amarillo(f"  ⚠ {', '.join(rep)} aparece en más de un bot: en vivo no se puede (comparten posición)."))
+    return minimo, tot_margen
+
+
+def margen_libre():
+    """Margen disponible en la cuenta para nuevas posiciones, o None si la key no puede leerlo."""
+    from shared.config import client_from_env
+    from shared.orders import BitgetError, ok
+    try:
+        d = ok(client_from_env().get_account()).get("data") or {}
+        return float(d.get("effEquity") or d.get("accountEquity") or 0) - float(d.get("imr") or 0)
+    except (BitgetError, RuntimeError, OSError, ValueError):
+        return None
+
+
+def revisar_margen(bots, forzar):
+    """Antes de operar en vivo: ¿alcanza el margen libre para que todos los bots abran a la vez?"""
+    minimo, margen = capital(bots, imprimir=False)
+    libre = margen_libre()
+    if libre is None:
+        print(C.amarillo("⚠ No pude leer tu saldo (¿la key no tiene permiso de lectura?). No reviso el margen."))
+        return
+    print(f"Margen libre en tu cuenta {C.cian(f'{libre:,.2f} USDT')} · la flota pide {C.cian(f'{minimo:,.2f} USDT')} "
+          f"({margen:,.2f} de margen + lo que pueden perder antes de sus frenos)")
+    if libre >= minimo:
+        return
+    if libre >= margen:
+        print(C.amarillo("⚠ Alcanza para abrir todas las posiciones, pero sin colchón para pérdidas. Sigo."))
+        return
+    msg = (f"No alcanza: con {libre:,.2f} USDT libres, algunos bots no podrán abrir. Bitget rechazará sus órdenes "
+           "y esos bots esperarán 5 min para reintentar mientras los demás operan.\n"
+           "  Opciones: baja --usdt, sube --apalancamiento, quita bots de la lista o agrega saldo.")
+    if not forzar:
+        raise SystemExit(C.rojo("✖ " + msg) + "\n  Para arrancar de todos modos: --forzar")
+    print(C.amarillo("⚠ " + msg))
 
 
 # ─── correr ─────────────────────────────────────────────────────────────────
@@ -256,6 +292,7 @@ def main():
                     help="papel (por defecto), demo (BITGET_DEMO=1) o real (BITGET_DEMO=0)")
     ap.add_argument("--capital", action="store_true", help="solo calcula el capital que pide la flota")
     ap.add_argument("--emas", action="store_true", help="usa flota.emas.txt: 5 bots de cruce_ema en 1m")
+    ap.add_argument("--forzar", action="store_true", help="arranca en vivo aunque el margen libre no alcance")
     ap.add_argument("--resumen", type=int, default=int(os.getenv("FLOTA_RESUMEN", "300")),
                     help="segundos entre resúmenes del estado de todos (0 = nunca)")
     ap.add_argument("--logs", default="logs", help="carpeta para los logs de cada bot")
@@ -290,6 +327,7 @@ def main():
         if a.modo == "real" and is_demo():
             ap.error("--modo real pide BITGET_DEMO=0 en .env (y tu key real).")
         extra += ["--live"] + (["--real"] if a.modo == "real" else [])
+        revisar_margen(bots, a.forzar)
 
     modo = {"papel": C.verde("PAPEL · órdenes simuladas"), "demo": C.amarillo("DEMO · entorno de prueba"),
             "real": C.fondo_rojo(" ⚠  REAL · DINERO DE VERDAD ")}[a.modo]

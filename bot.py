@@ -46,6 +46,16 @@ LADO = {1: "LARGO", -1: "CORTO", 0: "FUERA"}
 SALIDA_ALTO, SALIDA_MERCADO_OCUPADO = 3, 4   # códigos de salida: flota.py no reinicia estos bots
 
 
+CODIGOS_SIN_MARGEN = {"40762", "43012", "40754", "45110", "40808"}
+PALABRAS_SIN_MARGEN = ("insufficient", "balance", "not enough", "exceeds the balance", "margin")
+ESPERA_SIN_MARGEN = 300   # segundos antes de volver a intentar abrir
+
+
+def sin_margen(e):
+    """¿Bitget rechazó la orden porque no alcanza el saldo o el margen?"""
+    return e.code in CODIGOS_SIN_MARGEN or any(p in str(e.msg).lower() for p in PALABRAS_SIN_MARGEN)
+
+
 class Alto(Exception):
     """El freno de pérdida de la sesión se activó: el bot se detiene y no debe reiniciarse."""
 
@@ -140,8 +150,8 @@ class Bot:
             r = ok(self.cli.place_order(self.a.symbol, lado_txt, "MARKET", qty))
             self.hedge = False
             return r
-        except BitgetError:
-            if self.hedge is False:
+        except BitgetError as e:
+            if self.hedge is False or sin_margen(e):
                 raise
             r = ok(self.cli.place_order(self.a.symbol, lado_txt, "MARKET", qty, pos_side=pos_side))
             self.hedge = True
@@ -175,7 +185,17 @@ class Bot:
         self.nocional = float(qty) * px
         nombre = "LARGO" if lado > 0 else "CORTO"
         if self.a.live:
-            r = self.mandar_orden(lado, qty)
+            try:
+                r = self.mandar_orden(lado, qty)
+            except BitgetError as e:
+                if not sin_margen(e):
+                    raise
+                self.espera_margen = time.time() + ESPERA_SIN_MARGEN
+                log.warning(C.evento("✖ SIN MARGEN", f"Bitget rechazó {qty} {self.a.symbol} (~{self.nocional:,.2f} USDT): "
+                                     f"no te alcanza el margen libre ({e.code})", C.fondo_rojo))
+                log.warning(C.gris(f"   ↳ libera margen (cierra otra posición), baja --usdt o sube --apalancamiento. "
+                                   f"Reintento en {ESPERA_SIN_MARGEN // 60} min."))
+                return
             log.info(C.evento(f"✔ ABRO {nombre}", f"{qty} {self.a.symbol} a mercado · orden {r['data'].get('orderId')}",
                               C.fondo_verde if lado > 0 else C.fondo_rojo))
             log.info(C.gris("   ↳ compruébalo en Bitget: Futuros → USDT-M → pestaña Posiciones"))
@@ -227,7 +247,7 @@ class Bot:
         self.bloqueado = None
         if lado != self.pos:
             self.cerrar(px, "cambio de señal")
-            if lado:
+            if lado and time.time() >= getattr(self, "espera_margen", 0):
                 self.abrir(lado, px)
 
     def correr(self):
