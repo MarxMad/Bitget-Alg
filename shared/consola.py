@@ -37,8 +37,15 @@ def senal(lado):
     return {1: verde("▲ LARGO"), -1: rojo("▼ CORTO"), 0: gris("■ FUERA")}[lado]
 
 
+def px(x):
+    """Precio con los decimales justos para ver cada cambio: 44,851.100 · 55.210 · 0.74270."""
+    x = float(x)
+    d = 3 if abs(x) >= 10 else 4 if abs(x) >= 1 else 5
+    return f"{x:,.{d}f}"
+
+
 def dinero(x, sufijo=" USDT"):
-    s = f"{x:+,.2f}{sufijo}"
+    s = f"{x:+,.3f}{sufijo}"
     return verde(s) if x > 0 else rojo(s) if x < 0 else gris(s)
 
 

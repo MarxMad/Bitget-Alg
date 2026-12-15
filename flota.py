@@ -5,6 +5,7 @@ Corre varios bots a la vez, cada uno con su estrategia y su mercado.
     python flota.py                         # PAPEL: los bots de flota.txt (o flota.ejemplo.txt)
     python flota.py mis_bots.txt            # otro archivo
     python flota.py --capital               # cuánto capital pide la flota, y no corre nada
+    python flota.py --emas                  # la flota de puras EMAs (flota.emas.txt): abre en segundos
     python flota.py --modo demo             # órdenes en el entorno demo (BITGET_DEMO=1)
     python flota.py --modo real             # DINERO REAL en todos los bots (BITGET_DEMO=0)
 
@@ -254,12 +255,15 @@ def main():
     ap.add_argument("--modo", choices=["papel", "demo", "real"], default=os.getenv("FLOTA_MODO", "papel"),
                     help="papel (por defecto), demo (BITGET_DEMO=1) o real (BITGET_DEMO=0)")
     ap.add_argument("--capital", action="store_true", help="solo calcula el capital que pide la flota")
+    ap.add_argument("--emas", action="store_true", help="usa flota.emas.txt: 5 bots de cruce_ema en 1m")
     ap.add_argument("--resumen", type=int, default=int(os.getenv("FLOTA_RESUMEN", "300")),
                     help="segundos entre resúmenes del estado de todos (0 = nunca)")
     ap.add_argument("--logs", default="logs", help="carpeta para los logs de cada bot")
     ap.add_argument("--once", action="store_true", help="un ciclo por bot y termina (para probar)")
     a = ap.parse_args()
 
+    if a.emas:
+        a.archivo = os.path.join(AQUI, "flota.emas.txt")
     if os.getenv("FLOTA_BOTS") and not a.archivo:
         origen, texto = "variable FLOTA_BOTS", os.environ["FLOTA_BOTS"]
     else:

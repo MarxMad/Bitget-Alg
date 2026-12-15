@@ -1,0 +1,17 @@
+# ─── Flota de puras EMAs: la demo que arranca al instante ───────────────────
+# cruce_ema siempre está largo o corto, así que cada bot abre posición en su
+# primer ciclo (segundos) y voltea en cada cruce: unas 3 operaciones por hora.
+#
+#   python flota.py --emas --capital      cuánto capital pide (~30 USDT, ~60 con colchón)
+#   python flota.py --emas                papel
+#   python flota.py --emas --modo real    DINERO REAL: 5 posiciones en segundos
+#
+# Ojo: operar mucho no es ganar. En backtest de 2 días, cruce_ema en 1m perdió
+# por comisiones. Es para ver el bot en acción, no para dejarlo corriendo.
+
+# nombre    argumentos de bot.py
+ema-btc     --estrategia cruce_ema --symbol BTCUSDT  --tf 1m --usdt 10
+ema-eth     --estrategia cruce_ema --symbol ETHUSDT  --tf 1m --usdt 10
+ema-sol     --estrategia cruce_ema --symbol SOLUSDT  --tf 1m --usdt 10
+ema-xrp     --estrategia cruce_ema --symbol XRPUSDT  --tf 1m --usdt 10
+ema-doge    --estrategia cruce_ema --symbol DOGEUSDT --tf 1m --usdt 10

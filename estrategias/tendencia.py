@@ -1,5 +1,6 @@
 """Seguimiento de tendencia lento: la estrategia que mejor aguantó 2,5 años de datos."""
 from estrategias.indicadores import ema
+from shared.consola import px
 
 DESCRIPCION = ("Cruce EMA 12/100 en velas de 4H: largo arriba, corto abajo. "
                "Usar con --tf 4H. Opera poco (unas 2 veces al mes).")
@@ -24,4 +25,4 @@ def senal(velas, p, pos):
 def info(velas, p):
     cierres = [v["close"] for v in velas]
     r, l = ema(cierres, p["rapida"])[-1], ema(cierres, p["lenta"])[-1]
-    return f"EMA{p['rapida']} {r:,.2f} · EMA{p['lenta']} {l:,.2f} · {'alcista' if r > l else 'bajista'}"
+    return f"EMA{p['rapida']} {px(r)} · EMA{p['lenta']} {px(l)} · {'alcista' if r > l else 'bajista'}"

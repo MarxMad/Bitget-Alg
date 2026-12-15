@@ -1,6 +1,6 @@
 # Bitget-Alg · Trading algorítmico con la API de Bitget
 
-Bots de trading algorítmico para **Bitget** en Python: crear tu API key, conectarla, hacer un backtest honesto y correr un bot que opera solo, en papel, en Demo o en tu cuenta real con poco dinero.
+Bots de trading algorítmico para **Bitget** en Python: crear tu API key, conectarla, hacer un backtest honesto y correr bots que operan solos **en tu cuenta real de Bitget con poco dinero** (y en papel para probar antes).
 
 Es el repo del **Taller de Trading Algorítmico CriptoUNAM × Bitget** (15 de diciembre de 2026) y está pensado para que lo uses **como base de tus propios proyectos**.
 
@@ -15,16 +15,40 @@ Es el repo del **Taller de Trading Algorítmico CriptoUNAM × Bitget** (15 de di
 3. [Tutorial: saca tu API key de Bitget](#3-tutorial-saca-tu-api-key-de-bitget)
 4. [Prueba la conexión](#4-prueba-la-conexión)
    - [¿Dónde está el algoritmo?](#dónde-está-el-algoritmo)
-5. [Corre el bot](#5-corre-el-bot-papel-demo-y-real)
+5. [Corre el bot en tu cuenta real](#5-corre-el-bot-en-tu-cuenta-real)
+   - [¿Qué estrategia correr en real?](#qué-estrategia-correr-en-real)
 6. [Varios bots, horario y servidor 24/7](#6-varios-bots-horario-y-servidor-247)
 7. [Haz un backtest](#7-haz-un-backtest)
 8. [Estrategias base](#estrategias-base-construye-sobre-ellas)
 9. [Mejora tus estrategias con Claude Code](#mejora-tus-estrategias-con-claude-code)
 10. [Usa este repo como base para tus desarrollos](#usa-este-repo-como-base-para-tus-desarrollos)
-11. [Errores comunes](#errores-comunes)
-12. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
+11. [Practicar sin dinero: Demo](#practicar-sin-dinero-demo)
+12. [Errores comunes](#errores-comunes)
+13. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
 
 Guías detalladas, paso a paso: [`guias/`](guias/README.md).
+
+## ⚡ Comandos importantes
+
+Cuenta **real** (`BITGET_DEMO=0` en `.env`). Antes de cada sesión: `source .venv/bin/activate` (Windows: `.venv\Scripts\activate`).
+
+| Para qué | Comando |
+|---|---|
+| Revisar tu API key y ver tu saldo (solo lee) | `python herramientas/check_conexion.py` |
+| Probar en papel, sin órdenes | `python bot.py` |
+| **Un bot real, 10 USDT** | `python bot.py --live --real --usdt 10` |
+| Un bot real que cierra su posición al salir | `python bot.py --live --real --usdt 10 --cerrar-al-salir` |
+| Real con otra estrategia y mercado | `python bot.py --estrategia tendencia --tf 4H --symbol ETHUSDT --live --real --usdt 10` |
+| Real solo en horario de oficina | `python bot.py --live --real --usdt 10 --horario 09:00-16:00 --dias lun-vie` |
+| **Demostración del taller: 5 EMAs que abren en segundos** | `python flota.py --emas --modo real` |
+| Cuánto capital pide una flota | `python flota.py --emas --capital` · `python flota.py --capital` |
+| Varios bots reales (tu lista en `flota.txt`) | `python flota.py --modo real` |
+| ¿Le gana al azar? (sin llaves) | `python backtest.py --estrategia tendencia --tf 4H --dias 900 --azar 20` |
+| Comparar todas las estrategias | `python backtest.py --todas` |
+| Detener | `Ctrl+C` (con `--cerrar-al-salir` también cierra la posición) |
+| Confirmar en Bitget | **Futuros → USDT-M → pestaña Posiciones** |
+
+> Los comandos con `--real` operan **dinero de verdad**. Empieza con 10 USDT por bot y nunca actives el permiso de retiro en tu key.
 
 ---
 
@@ -37,7 +61,7 @@ Guías detalladas, paso a paso: [`guias/`](guias/README.md).
 | Python **3.10 o mayor** (recomendado 3.12) | `python3 --version` |
 | Git | `git --version` |
 | Un editor: [VS Code](https://code.visualstudio.com) con la extensión *Python* | Abre la carpeta del repo con **File → Open Folder** |
-| 10 a 20 USDT *(solo para operar en real)* | Cada orden del taller es de 10 USDT. Si no quieres arriesgar nada, usa Demo |
+| 10 a 20 USDT *(solo para operar en real)* | Cada orden del taller es de 10 USDT. Si no quieres arriesgar nada, usa [Demo](#practicar-sin-dinero-demo) |
 
 ¿Te falta Python o Git? macOS: `brew install python git` · Windows: [python.org](https://www.python.org/downloads/) (marca **Add Python to PATH**) y [git-scm.com](https://git-scm.com) · Linux: `sudo apt install python3 python3-venv git`.
 
@@ -100,25 +124,12 @@ Una **API key** deja que tu código opere tu cuenta **sin tu contraseña**. Son 
 4. Confirma con tu 2FA, correo o SMS.
 5. **Copia el Secret en ese momento**: Bitget solo lo muestra una vez.
 
-### Key de Demo (practicar sin dinero)
-
-Bitget tiene **Demo trading** con fondos simulados. Las keys de Demo se crean *dentro* del modo Demo:
-
-| | |
-|---|---|
-| **1.** Barra superior → **Futures** → *Explore* → **Demo trading** | ![Menú Futures → Demo trading](guias/img/demo-1-menu-futures.png) |
-| **2.** Elige **UTA demo trading** | ![UTA demo trading](guias/img/demo-2-uta-demo-trading.png) |
-| **3.** Revisa que junto al logo diga **Demo UTA** | ![Encabezado Demo UTA](guias/img/demo-3-encabezado-demo-uta.png) |
-| **4.** Foto de perfil → **API management** → **Create API key** (mismo formulario) | ![API management](guias/img/demo-4-api-management.png) |
-
-Una key de Demo **solo sirve en Demo** y una real **solo en real**.
-
 ### Pon las llaves en `.env`
 
 Abre `.env` con cualquier editor y llénalo (sin comillas ni espacios alrededor del `=`):
 
 ```bash
-BITGET_DEMO=0            # 0 = cuenta real · 1 = key de Demo
+BITGET_DEMO=0            # 0 = cuenta real (el taller) · 1 = solo con key de Demo
 BITGET_API_KEY=bg_xxxxxxxxxxxxxxxx
 BITGET_SECRET_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
 BITGET_PASSPHRASE=la-que-elegiste
@@ -165,15 +176,16 @@ def senal(velas, p, pos):
 
 `bot.py` la llama en cada revisión y convierte esa señal en una orden. Para usar otra: `python bot.py --estrategia rsi`. Para cambiar sus números: `python bot.py --rapida 5 --lenta 20`.
 
-## 5. Corre el bot: papel, Demo y real
+## 5. Corre el bot en tu cuenta real
 
 ```bash
-source .venv/bin/activate                            # si aún no ves (.venv)
-python bot.py                                        # PAPEL: simula órdenes, no toca tu cuenta
-python bot.py --live                                 # DEMO: órdenes reales en el entorno Demo (BITGET_DEMO=1)
-python bot.py --live --real --usdt 10                # REAL: dinero de verdad, con poco
-python bot.py --live --real --usdt 10 --cerrar-al-salir   # real y cierra la posición al salir
+source .venv/bin/activate                                 # si aún no ves (.venv)
+python bot.py                                             # 1. PAPEL: un minuto para ver que todo corre
+python bot.py --live --real --usdt 10                     # 2. REAL: dinero de verdad, 10 USDT
+python bot.py --live --real --usdt 10 --cerrar-al-salir   #    y cierra la posición al salir con Ctrl+C
 ```
+
+`--live` manda órdenes a Bitget; `--real` confirma que sabes que es tu cuenta real. Sin `--real`, el bot se niega a operar con `BITGET_DEMO=0`.
 
 Así se ve en la terminal (con colores: verde = largo, rojo = corto):
 
@@ -189,8 +201,8 @@ Así se ve en la terminal (con colores: verde = largo, rojo = corto):
   Leyenda      ▲ LARGO  ▼ CORTO  ■ FUERA   ·   Ctrl+C lo detiene
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-07:12:25 │ BTCUSDT 45,823.00 │ EMA9 45,840.10 · EMA21 45,840.59 │ señal ▼ CORTO │ sin posición +0.00 USDT
-07:12:25 │  ✔ ABRO CORTO  0.0002 BTCUSDT a 45,823.00  papel: orden simulada
+07:12:25 │ BTCUSDT 45,823.100 │ EMA9 45,840.104 · EMA21 45,840.592 │ señal ▼ CORTO │ sin posición +0.000 USDT
+07:12:25 │  ✔ ABRO CORTO  0.0002 BTCUSDT a 45,823.100  papel: orden simulada
 ```
 
 Cada línea es una revisión: precio, indicadores de la estrategia, la señal y tu posición con su ganancia o pérdida. En modo real, después de `✔ ABRO` confírmalo en Bitget: **Futuros → USDT-M → pestaña Posiciones**. Para desactivar los colores: `NO_COLOR=1 python bot.py`.
@@ -213,6 +225,33 @@ Cada línea es una revisión: precio, indicadores de la estrategia, la señal y 
 | `--nombre` | | Etiqueta en cada línea, útil con varios bots |
 
 Cualquier parámetro de la estrategia también se cambia desde la terminal: `python bot.py --estrategia rsi --periodo 10`.
+
+### ¿Qué estrategia correr en real?
+
+Probamos las 6 estrategias del repo con un año de velas de 1H (900 días de 4H para `tendencia`), comisiones incluidas, en BTC, ETH, SOL y oro. "Entrenamiento" son los primeros 2/3 del periodo y "prueba" el último tercio; "azar" es cuántas de 20 series barajadas le ganaron (menos es mejor).
+
+| Estrategia | BTC (entren. → prueba) | ETH | SOL | Oro | Le ganó al azar | Veredicto |
+|---|---|---|---|---|---|---|
+| `tendencia` (4H) | **+67 % → +84 %** | **+77 % → +25 %** | **+39 % → +13 %** | −23 % → +1 % | sí: 1–3 de 20 en cripto | La única que ganó en las dos mitades |
+| `cruce_ema` (1H) | −36 % → +22 % | −25 % → +4 % | +17 % → +17 % | +19 % → −7 % | a veces | Mixta: depende del periodo |
+| `ruptura` (1H) | −28 % → +25 % | +14 % → −9 % | −27 % → −2 % | +17 % → −9 % | a veces | Mixta |
+| `tendencia_rsi` (1H) | −6 % → −2 % | −9 % → −3 % | −5 % → −4 % | −8 % → −7 % | no | Pierde poco, opera poco |
+| `rsi` (1H) | −11 % → −28 % | −20 % → −10 % | −36 % → 0 % | −15 % → −11 % | no | Pierde |
+| `bollinger` (1H) | −34 % → −52 % | −38 % → −34 % | −32 % → −50 % | −47 % → −12 % | no | La peor: 300+ operaciones pagando comisión |
+
+Cómo leerlo para operar en real:
+
+- **Para dejar corriendo:** `tendencia` en 4H. Opera unas 2 veces al mes y fue la única que ganó en entrenamiento **y** en prueba. Ojo: ese año el mercado bajó, así que buena parte de la ganancia vino de cortos.
+  ```bash
+  python bot.py --estrategia tendencia --tf 4H --live --real --usdt 10
+  ```
+- **Para ver el bot en acción en el taller:** `cruce_ema` en 1m abre posición en segundos y opera unas 3 veces por hora. Es demostración, no inversión: en 2 días de 1m perdió por comisiones.
+  ```bash
+  python flota.py --emas --modo real          # 5 mercados a la vez, ~30 USDT de margen
+  ```
+- **No las corras en real sin cambiarlas:** `rsi` y `bollinger`. Son buenos puntos de partida para [mejorarlas con Claude](#mejora-tus-estrategias-con-claude-code) y volver a medir.
+
+Reprodúcelo: `python herramientas/descargar_datos.py --symbols BTCUSDT --interval 1H --days 365` y luego `python backtest.py --estrategia rsi --tf 1H --csv data/bitget/BTCUSDT_1H.csv --azar 20`. Un backtest no garantiza el futuro.
 
 Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía en la instalación, la API key y los errores ([cómo instalarlo](#mejora-tus-estrategias-con-claude-code)). Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md).
 
@@ -363,6 +402,7 @@ Bitget-Alg/
 ├── bot.py              ← el bot: corre cualquier estrategia en papel o en tu cuenta
 ├── flota.py            ← corre varios bots a la vez (lista en flota.txt)
 ├── flota.ejemplo.txt   ← 5 bots de ejemplo; cópialo a flota.txt
+├── flota.emas.txt      ← 5 bots de cruce_ema en 1m (python flota.py --emas)
 ├── backtest.py         ← prueba cualquier estrategia con velas reales de Bitget
 ├── estrategias/        ← estrategias base + plantilla (aquí construyes la tuya)
 ├── guias/              ← guías paso a paso (empieza aquí)
@@ -500,6 +540,32 @@ python herramientas/ensayo.py      # ensayo con Bitget real: solo lee, nunca man
 ```
 
 Trabaja en una rama (`git checkout -b mi-estrategia`) y abre un Pull Request a este repo si quieres compartir tu estrategia con la comunidad. Nunca incluyas `.env`, llaves ni capturas de tu cuenta.
+
+## Practicar sin dinero: Demo
+
+Todo lo de Demo, en un solo lugar. Bitget tiene **Demo trading** con fondos simulados: los mismos comandos, sin riesgo.
+
+**1. Crea una key de Demo** (se crea *dentro* del modo Demo):
+
+| | |
+|---|---|
+| **1.** Barra superior → **Futures** → *Explore* → **Demo trading** | ![Menú Futures → Demo trading](guias/img/demo-1-menu-futures.png) |
+| **2.** Elige **UTA demo trading** | ![UTA demo trading](guias/img/demo-2-uta-demo-trading.png) |
+| **3.** Revisa que junto al logo diga **Demo UTA** | ![Encabezado Demo UTA](guias/img/demo-3-encabezado-demo-uta.png) |
+| **4.** Foto de perfil → **API management** → **Create API key** (mismo formulario que la real) | ![API management](guias/img/demo-4-api-management.png) |
+
+**2. Ponla en `.env` con `BITGET_DEMO=1`.** Una key de Demo **solo sirve en Demo** y una real **solo en real**; si las mezclas sale el error `40099`.
+
+**3. Corre lo mismo, sin `--real`:**
+
+```bash
+python herramientas/check_conexion.py      # debe decir "Entorno: DEMO"
+python bot.py --live                        # un bot en Demo
+python flota.py --emas --modo demo          # la flota de EMAs en Demo
+python flota.py --modo demo                 # tu flota en Demo
+```
+
+Para volver a la cuenta real: tu key real en `.env` y `BITGET_DEMO=0`.
 
 ## Errores comunes
 

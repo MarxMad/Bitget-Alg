@@ -1,5 +1,6 @@
 """Cruce de medias: sigue la tendencia."""
 from estrategias.indicadores import ema
+from shared.consola import px
 
 DESCRIPCION = "Largo si la EMA rápida está arriba de la lenta; corto si está abajo."
 PARAMS = {"rapida": 9, "lenta": 21}
@@ -17,4 +18,4 @@ def senal(velas, p, pos):
 
 def info(velas, p):
     cierres = [v["close"] for v in velas]
-    return f"EMA{p['rapida']} {ema(cierres, p['rapida'])[-1]:,.2f} · EMA{p['lenta']} {ema(cierres, p['lenta'])[-1]:,.2f}"
+    return f"EMA{p['rapida']} {px(ema(cierres, p['rapida'])[-1])} · EMA{p['lenta']} {px(ema(cierres, p['lenta'])[-1])}"

@@ -27,4 +27,4 @@ def senal(velas, p, pos):
 def info(velas, p):
     cierres = [v["close"] for v in velas]
     t = "alcista" if cierres[-1] > ema(cierres, p["tendencia"])[-1] else "bajista"
-    return f"tendencia {t} · RSI {rsi(cierres, p['periodo'])[-1]:.1f}"
+    return f"tendencia {t} · RSI {rsi(cierres, p['periodo'])[-1]:.2f}"

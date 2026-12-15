@@ -23,4 +23,4 @@ def senal(velas, p, pos):
 
 
 def info(velas, p):
-    return f"RSI{p['periodo']} {rsi([v['close'] for v in velas], p['periodo'])[-1]:.1f}"
+    return f"RSI{p['periodo']} {rsi([v['close'] for v in velas], p['periodo'])[-1]:.2f}"

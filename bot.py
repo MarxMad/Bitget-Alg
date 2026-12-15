@@ -163,10 +163,10 @@ class Bot:
         self.pnl += ganancia - costo
         if self.a.live:
             ok(self.cli.close_positions(self.a.symbol))
-            log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {px:,.2f} · {motivo}",
+            log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {C.px(px)} · {motivo}",
                               C.fondo_amarillo) + f"  ~{C.dinero(ganancia - costo)}")
         else:
-            log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {px:,.2f} · {motivo}",
+            log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {C.px(px)} · {motivo}",
                               C.fondo_amarillo) + f"  {C.dinero(ganancia - costo)} {C.gris('con comisiones · papel')}")
         self.pos, self.entrada = 0, None
 
@@ -183,7 +183,7 @@ class Bot:
             real = self.posicion_real()
             self.entrada = real[1] if real else px
         else:
-            log.info(C.evento(f"✔ ABRO {nombre}", f"{qty} {self.a.symbol} a {px:,.2f}",
+            log.info(C.evento(f"✔ ABRO {nombre}", f"{qty} {self.a.symbol} a {C.px(px)}",
                               C.fondo_verde if lado > 0 else C.fondo_rojo) + "  " + C.gris("papel: orden simulada"))
             self.entrada = px
         self.pos = lado
@@ -214,14 +214,14 @@ class Bot:
         flotante = (px / self.entrada - 1) * self.pos * self.nocional if self.pos else 0.0
         estado = {1: "en largo", -1: "en corto", 0: "sin posición"}[self.pos]
         extra = f"{C.SEP}{self.est.info(velas, self.p)}" if hasattr(self.est, "info") else ""
-        log.info(f"{C.negritas(self.a.symbol)} {C.cian(f'{px:,.2f}')}{extra}{C.SEP}"
+        log.info(f"{C.negritas(self.a.symbol)} {C.cian(C.px(px))}{extra}{C.SEP}"
                  f"señal {C.senal(lado)}{C.SEP}{estado} {C.dinero(flotante)}")
 
         if self.pos and flotante < -self.nocional * self.a.stop:
             self.cerrar(px, f"stop {self.a.stop:.0%}")
             self.bloqueado = lado      # no reabrir hasta que la señal cambie
         if self.pnl < -self.a.usdt * self.a.perdida_max:
-            raise Alto(C.evento("🛑 ALTO", f"pérdida de la sesión {self.pnl:.2f} USDT: me detengo.", C.fondo_rojo))
+            raise Alto(C.evento("🛑 ALTO", f"pérdida de la sesión {self.pnl:.3f} USDT: me detengo.", C.fondo_rojo))
         if getattr(self, "bloqueado", None) == lado:
             return
         self.bloqueado = None

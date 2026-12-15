@@ -1,5 +1,6 @@
 """Ruptura de canal (Donchian): entra cuando el precio rompe su rango."""
 from estrategias.indicadores import maximo, minimo
+from shared.consola import px
 
 DESCRIPCION = "Largo si el cierre rompe el máximo de N velas; corto si rompe el mínimo. Sale con un canal más corto."
 PARAMS = {"canal": 20, "salida": 10}
@@ -24,4 +25,4 @@ def senal(velas, p, pos):
 
 def info(velas, p):
     previas = velas[:-1]
-    return f"canal {minimo(previas, p['canal']):,.2f}–{maximo(previas, p['canal']):,.2f}"
+    return f"canal {px(minimo(previas, p['canal']))}–{px(maximo(previas, p['canal']))}"
