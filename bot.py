@@ -108,20 +108,45 @@ class Bot:
 
     # ─── cuenta (solo --live) ───────────────────────────────────────────────
     def preparar_cuenta(self):
-        st = ok(self.cli.get_settings()).get("data") or {}
-        self.hedge = st.get("holdMode") == "hedge_mode"
+        # Leer ajustes y saldo pide el permiso de lectura de cuenta; sin él, el bot igual opera.
+        self.hedge = None          # None = no se sabe; se descubre en la primera orden
+        try:
+            st = ok(self.cli.get_settings()).get("data") or {}
+            self.hedge = st.get("holdMode") == "hedge_mode"
+        except BitgetError as e:
+            log.warning(f"No pude leer los ajustes de la cuenta ({e}). Sigo; activa 'Lectura' en tu key para verlos.")
         r = self.cli.set_leverage(self.a.symbol, self.a.apalancamiento)
         if r.get("code") != "00000":
             log.warning(f"No pude fijar apalancamiento ({r.get('msg')}); sigo con el actual.")
-        eq = float((ok(self.cli.get_account()).get("data") or {}).get("accountEquity") or 0)
+        try:
+            eq = float((ok(self.cli.get_account()).get("data") or {}).get("accountEquity") or 0)
+            saldo = C.cian(f"{eq:,.2f} USDT")
+        except BitgetError:
+            saldo = C.gris("no visible (la key no tiene permiso de lectura de cuenta)")
+        modo = "?" if self.hedge is None else "cobertura" if self.hedge else "una dirección"
         log.info(f"{C.negritas('Cuenta ' + ('DEMO' if is_demo() else 'REAL'))}{C.SEP}"
-                 f"saldo {C.cian(f'{eq:,.2f} USDT')}{C.SEP}"
-                 f"modo {'cobertura' if self.hedge else 'una dirección'}{C.SEP}"
-                 f"apalancamiento {self.a.apalancamiento}x")
+                 f"saldo {saldo}{C.SEP}modo {modo}{C.SEP}apalancamiento {self.a.apalancamiento}x")
         p = self.posicion_real()
         if p:
             self.pos, self.entrada = p
             log.info(f"Ya tenías una posición {'larga' if self.pos > 0 else 'corta'}; el bot la administra.")
+
+    def mandar_orden(self, lado, qty):
+        """Orden a mercado. Si no se pudo leer el modo de la cuenta, prueba una dirección y luego cobertura."""
+        lado_txt, pos_side = ("BUY", "long") if lado > 0 else ("SELL", "short")
+        if self.hedge:
+            return ok(self.cli.place_order(self.a.symbol, lado_txt, "MARKET", qty, pos_side=pos_side))
+        try:
+            r = ok(self.cli.place_order(self.a.symbol, lado_txt, "MARKET", qty))
+            self.hedge = False
+            return r
+        except BitgetError:
+            if self.hedge is False:
+                raise
+            r = ok(self.cli.place_order(self.a.symbol, lado_txt, "MARKET", qty, pos_side=pos_side))
+            self.hedge = True
+            log.info(C.gris("   la cuenta está en modo cobertura: uso posSide"))
+            return r
 
     def posicion_real(self):
         for p in unwrap(ok(self.cli.get_positions(self.a.symbol))):
@@ -150,8 +175,7 @@ class Bot:
         self.nocional = float(qty) * px
         nombre = "LARGO" if lado > 0 else "CORTO"
         if self.a.live:
-            kw = {"pos_side": "long" if lado > 0 else "short"} if self.hedge else {}
-            r = ok(self.cli.place_order(self.a.symbol, "BUY" if lado > 0 else "SELL", "MARKET", qty, **kw))
+            r = self.mandar_orden(lado, qty)
             log.info(C.evento(f"✔ ABRO {nombre}", f"{qty} {self.a.symbol} a mercado · orden {r['data'].get('orderId')}",
                               C.fondo_verde if lado > 0 else C.fondo_rojo))
             log.info(C.gris("   ↳ compruébalo en Bitget: Futuros → USDT-M → pestaña Posiciones"))

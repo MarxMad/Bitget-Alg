@@ -19,9 +19,10 @@ Es el repo del **Taller de Trading Algorítmico CriptoUNAM × Bitget** (15 de di
 6. [Varios bots, horario y servidor 24/7](#6-varios-bots-horario-y-servidor-247)
 7. [Haz un backtest](#7-haz-un-backtest)
 8. [Estrategias base](#estrategias-base-construye-sobre-ellas)
-9. [Usa este repo como base para tus desarrollos](#usa-este-repo-como-base-para-tus-desarrollos)
-10. [Errores comunes](#errores-comunes)
-11. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
+9. [Mejora tus estrategias con Claude Code](#mejora-tus-estrategias-con-claude-code)
+10. [Usa este repo como base para tus desarrollos](#usa-este-repo-como-base-para-tus-desarrollos)
+11. [Errores comunes](#errores-comunes)
+12. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
 
 Guías detalladas, paso a paso: [`guias/`](guias/README.md).
 
@@ -213,7 +214,7 @@ Cada línea es una revisión: precio, indicadores de la estrategia, la señal y 
 
 Cualquier parámetro de la estrategia también se cambia desde la terminal: `python bot.py --estrategia rsi --periodo 10`.
 
-Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía en la instalación, la API key y los errores. Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md).
+Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía en la instalación, la API key y los errores ([cómo instalarlo](#mejora-tus-estrategias-con-claude-code)). Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md).
 
 ## 6. Varios bots, horario y servidor 24/7
 
@@ -379,6 +380,59 @@ Bitget-Alg/
 
 `data/` y `.env` están en `.gitignore`: tus datos y tus llaves nunca se suben.
 
+## Mejora tus estrategias con Claude Code
+
+[Claude Code](https://claude.com/claude-code) es Claude en tu terminal: lee el repo, escribe y edita estrategias, corre el backtest y te explica el resultado. Tú apruebas cada cambio.
+
+### 1. Instálalo
+
+```bash
+# macOS o Linux
+curl -fsSL https://claude.ai/install.sh | bash
+
+# Windows (PowerShell)
+irm https://claude.ai/install.ps1 | iex
+```
+
+Necesitas una cuenta de Claude con plan de pago (Pro o Max) o créditos de la API de Anthropic. Si prefieres VS Code, instala la extensión **Claude Code** desde el Marketplace: es lo mismo, en un panel al lado de tu código.
+
+### 2. Ábrelo dentro del repo
+
+```bash
+cd Bitget-Alg
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+claude
+```
+
+La primera vez te pide iniciar sesión en el navegador. Dentro del repo, Claude carga sola la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md), que ya conoce `bot.py`, `backtest.py`, `estrategias/` y las reglas del taller: nunca lee tu `.env`, no activa retiros y siempre prueba antes de operar.
+
+### 3. El ciclo para mejorar una estrategia
+
+Escríbele en español, una cosa a la vez:
+
+| Paso | Qué le pides | Qué hace |
+|---|---|---|
+| 1. Entender | *«Lee estrategias/cruce_ema.py y explícame la regla en 5 líneas»* | Lee el código y lo explica |
+| 2. Medir | *«Corre el backtest de cruce_ema con --azar 20 y dime si supera al azar»* | Corre `python backtest.py --estrategia cruce_ema --azar 20` |
+| 3. Mejorar | *«Crea estrategias/cruce_ema_filtro.py: igual, pero solo largos si el precio está arriba de la EMA 200. Primero dame el plan»* | Te propone el plan y luego escribe el archivo |
+| 4. Comparar | *«Compara las dos con el backtest y dime cuál es mejor en el periodo de prueba»* | Corre ambos y arma la tabla |
+| 5. Papel | *«Córrela en papel 10 minutos»* | `python bot.py --estrategia cruce_ema_filtro` |
+| 6. Real | Lo corres **tú** con poco: `python bot.py --estrategia cruce_ema_filtro --live --real --usdt 10` | — |
+
+Más ideas para pedirle:
+
+- *«Agrega un stop por ATR en lugar del 2 % fijo»*
+- *«Prueba rsi en ETHUSDT 15m con periodos de 7 a 21 y dime cuál aguanta en el periodo de prueba, no solo en entrenamiento»*
+- *«Arma una flota con mis 3 mejores estrategias y dime cuánto capital pide»*
+- *«Este error me salió: [pega el error]. ¿Qué pasa?»*
+
+### Reglas para trabajar con Claude
+
+- **Pide el plan antes del código** y lee lo que cambia antes de aceptar.
+- **Una mejora en el backtest no es una ganancia.** Si una idea solo funciona con parámetros muy finos, es sobreajuste. Pide siempre el resultado en el periodo de prueba (el último tercio) y contra el azar.
+- **Nunca pegues tus llaves en el chat.** Van solo en `.env`, que Claude no abre; para revisarlas usa `python herramientas/check_conexion.py`.
+- **El dinero real lo decides tú.** Claude puede correr backtests y papel; los comandos con `--live --real` córrelos tú.
+
 ## Usa este repo como base para tus desarrollos
 
 El repo está separado en capas para que cambies una sin romper las otras:
@@ -455,7 +509,7 @@ Trabaja en una rama (`git checkout -b mi-estrategia`) y abre un Pull Request a e
 | `40099` | *exchange environment is incorrect* | Key real con `BITGET_DEMO=1`: cámbialo a `BITGET_DEMO=0` |
 | `40009` | Firma inválida | Revisa `BITGET_SECRET_KEY` completo, sin espacios ni comillas, y la hora de tu computadora |
 | `40011` / `40012` | Passphrase o key incorrecta | La passphrase no se recupera: borra la key y crea otra |
-| `40014` | Falta un permiso | La key necesita trading (lectura y escritura) |
+| `40014` | Falta un permiso (*need UTA manage read*: solo falla el saldo) | Edita la key en Bitget → API Management y activa **Lectura** además de trading. Sin lectura el bot opera igual, solo no ve tu saldo |
 | `40035` | KYC pendiente | Completa la verificación de identidad |
 | `40037` | La key no existe | La copiaste incompleta o la borraste |
 | `40085` | Cuenta en modo clásico | Cambia tu cuenta a Cuenta Unificada (UTA) |

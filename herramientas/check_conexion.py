@@ -30,7 +30,7 @@ AYUDA = {
     "40009": "Firma inválida: revisa BITGET_SECRET_KEY (sin espacios ni comillas de más).",
     "40011": "Passphrase incorrecta (BITGET_PASSPHRASE). No se puede recuperar: crea otra key.",
     "40012": "API key o passphrase incorrecta.",
-    "40014": "La key no tiene permiso para esto: activa lectura y trading al crearla.",
+    "40014": "A tu key le falta un permiso. Si solo falla el saldo: edita la key en Bitget → API Management y activa 'Lectura' (lectura de cuenta). El bot opera igual sin él, solo no ve tu saldo.",
     "40035": "Falta completar el KYC (verificación de identidad) en tu cuenta.",
     "40037": "La API key no existe. ¿La borraste o la copiaste incompleta?",
     "40085": "Tu cuenta está en modo clásico; este repo usa la API v3 (Cuenta Unificada).",
