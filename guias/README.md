@@ -12,6 +12,7 @@ Síguelas en orden. Cada una dice cuánto tarda y cómo saber que terminaste.
 | 5 | [De papel a real](05-despliegue.md) | 15 min | Tu bot corrió un ciclo en papel y uno con dinero real (10 USDT) |
 | 6 | [Seguridad, errores y FAQ](06-seguridad-y-faq.md) | consulta | — |
 | 7 | [Tu bot en 5 pasos](07-tu-bot-en-5-pasos.md) | 20 min | `python bot.py --live --real --usdt 10` colocó una orden y probaste otra estrategia |
+| 8 | [Varios bots, horario y servidor](08-varios-bots-y-servidor.md) | 20 min | `python flota.py` corre 5 bots a la vez y sabes cuánto capital piden |
 
 ## El semáforo del taller
 

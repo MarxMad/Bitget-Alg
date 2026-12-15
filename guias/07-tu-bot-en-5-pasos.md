@@ -88,4 +88,4 @@ git push
 
 `.env` está en `.gitignore`: tus llaves no se suben.
 
-← [6 · Seguridad, errores y FAQ](06-seguridad-y-faq.md) · [Índice de guías](README.md)
+← [6 · Seguridad, errores y FAQ](06-seguridad-y-faq.md) · [Índice de guías](README.md) · Siguiente: [8 · Varios bots y servidor →](08-varios-bots-y-servidor.md)

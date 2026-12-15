@@ -1,0 +1,19 @@
+# ─── Flota de bots ──────────────────────────────────────────────────────────
+# Un bot por línea: un nombre y lo mismo que escribirías después de "python bot.py".
+# Copia este archivo a flota.txt y edítalo:   cp flota.ejemplo.txt flota.txt
+#
+#   python flota.py --capital     cuánto capital pide esta flota
+#   python flota.py               corre todos en PAPEL (órdenes simuladas)
+#   python flota.py --modo real   corre todos con DINERO REAL (BITGET_DEMO=0)
+#
+# Reglas:
+#   · un mercado (--symbol) distinto por bot: en Bitget la posición de un par es una sola
+#   · no pongas --live ni --real aquí; el modo se elige al correr la flota
+#   · --horario y --dias limitan cuándo opera cada bot (hora de Ciudad de México)
+
+# nombre        argumentos de bot.py
+ema-btc         --estrategia cruce_ema     --symbol BTCUSDT --tf 1m  --usdt 10
+rsi-eth         --estrategia rsi           --symbol ETHUSDT --tf 5m  --usdt 10 --horario 08:00-22:00
+bandas-sol      --estrategia bollinger     --symbol SOLUSDT --tf 15m --usdt 10
+ruptura-xrp     --estrategia ruptura       --symbol XRPUSDT --tf 15m --usdt 10 --dias lun-vie
+oro-rsi         --estrategia tendencia_rsi --symbol XAUUSDT --tf 15m --usdt 10 --horario 07:00-15:00 --dias lun-vie

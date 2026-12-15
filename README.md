@@ -16,11 +16,12 @@ Es el repo del **Taller de Trading Algorítmico CriptoUNAM × Bitget** (15 de di
 4. [Prueba la conexión](#4-prueba-la-conexión)
    - [¿Dónde está el algoritmo?](#dónde-está-el-algoritmo)
 5. [Corre el bot](#5-corre-el-bot-papel-demo-y-real)
-6. [Haz un backtest](#6-haz-un-backtest)
-7. [Estrategias base](#estrategias-base-construye-sobre-ellas)
-8. [Usa este repo como base para tus desarrollos](#usa-este-repo-como-base-para-tus-desarrollos)
-9. [Errores comunes](#errores-comunes)
-10. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
+6. [Varios bots, horario y servidor 24/7](#6-varios-bots-horario-y-servidor-247)
+7. [Haz un backtest](#7-haz-un-backtest)
+8. [Estrategias base](#estrategias-base-construye-sobre-ellas)
+9. [Usa este repo como base para tus desarrollos](#usa-este-repo-como-base-para-tus-desarrollos)
+10. [Errores comunes](#errores-comunes)
+11. [Torneo de trading Bitget](#torneo-de-trading-bitget-equipo-criptounam)
 
 Guías detalladas, paso a paso: [`guias/`](guias/README.md).
 
@@ -206,12 +207,94 @@ Cada línea es una revisión: precio, indicadores de la estrategia, la señal y 
 | `--perdida-max` | `0.10` | Pérdida de la sesión que detiene el bot (10 %) |
 | `--cada` | `20` | Segundos entre revisiones |
 | `--once` | | Una sola revisión y sale |
+| `--horario` | todo el día | Solo opera en esas horas, p. ej. `09:00-16:00` (hora CDMX) |
+| `--dias` | `todos` | `lun-vie`, `sab-dom`, `lun,mie,vie` |
+| `--nombre` | | Etiqueta en cada línea, útil con varios bots |
 
 Cualquier parámetro de la estrategia también se cambia desde la terminal: `python bot.py --estrategia rsi --periodo 10`.
 
 Con Claude Code, la skill [`bitget-bot`](.claude/skills/bitget-bot/SKILL.md) te guía en la instalación, la API key y los errores. Detalle en la [guía 7](guias/07-tu-bot-en-5-pasos.md).
 
-## 6. Haz un backtest
+## 6. Varios bots, horario y servidor 24/7
+
+**Varios bots a la vez.** Una terminal por bot, cada uno en un mercado distinto (en Bitget la posición de un par es una sola; en vivo el bot se niega a arrancar si otro ya usa ese par):
+
+```bash
+python bot.py --nombre ema-btc --estrategia cruce_ema --symbol BTCUSDT --usdt 10     # terminal 1
+python bot.py --nombre rsi-eth --estrategia rsi --symbol ETHUSDT --tf 5m --usdt 10   # terminal 2
+```
+
+O todos desde una sola terminal con `flota.py`: un bot por línea en `flota.txt`.
+
+```bash
+cp flota.ejemplo.txt flota.txt      # 5 bots de ejemplo: EMA, RSI, Bollinger, ruptura y oro
+python flota.py --capital           # cuánto capital pide la flota
+python flota.py                     # todos en PAPEL · --modo real para dinero real
+```
+
+Cada bot es un proceso aparte con su color y su log en `logs/<nombre>.log`. Si uno se cae, se reinicia solo; si lo para su freno de pérdida, se queda parado. `Ctrl+C` detiene todos.
+
+**Horario.** `--horario 09:00-16:00 --dias lun-vie` (hora de la Ciudad de México). Fuera de horario el bot no abre nada y cierra lo que tenga abierto.
+
+### ¿Cuánto capital necesito para correr 5 estrategias a la vez?
+
+```bash
+python flota.py --capital
+```
+
+Calcula con los precios de ahora y el mínimo real de cada contrato en Bitget. Para los 5 bots de `flota.ejemplo.txt` (10 USDT cada uno, 2x):
+
+```
+Bot          Mercado  --usdt  Posición real                        Apal.  Margen  Pérdida máx.
+ema-btc      BTCUSDT  10      8.95                                 2x     4.48    1.19
+rsi-eth      ETHUSDT  10      13.77 ← sube al mínimo del contrato  2x     6.88    1.29
+bandas-sol   SOLUSDT  10      5.45                                 2x     2.72    1.12
+ruptura-xrp  XRPUSDT  10      9.64                                 2x     4.82    1.20
+oro-rsi      XAUUSDT  10      37.01 ← sube al mínimo del contrato  2x     18.50   1.78
+
+  Margen de todas las posiciones abiertas a la vez   37.41 USDT
+  Lo que pueden perder antes de que paren sus frenos 6.59 USDT
+  Mínimo para que ningún bot se quede sin margen    43.99 USDT
+  Con colchón ×2 (deslizamiento, huecos de precio)   87.98 USDT
+```
+
+**Cómo se calcula, bot por bot:**
+
+| Paso | Fórmula | Ejemplo: oro con `--usdt 10` |
+|---|---|---|
+| 1. Posición real | `--usdt`, o el mínimo del contrato si `--usdt` no alcanza | El contrato mínimo es 0.01 oz ≈ **37 USDT** |
+| 2. Margen | posición real ÷ apalancamiento | 37 ÷ 2 = **18.50 USDT** |
+| 3. Pérdida máxima | `--usdt` × `--perdida-max` + un stop más (la operación que cruza el freno) + comisiones | 10 × 10 % + 37 × 2 % + comisiones ≈ **1.78 USDT** |
+| 4. Capital | Σ margen de todos + Σ pérdida máxima de todos | 37.41 + 6.59 ≈ **44 USDT** |
+| 5. Colchón | × 2, por deslizamiento y huecos de precio | ≈ **88 USDT** |
+
+**Los mismos 5 bots con otros tamaños** (precios del 15 dic 2026):
+
+| `--usdt` por bot | Mínimo | Con colchón ×2 |
+|---|---|---|
+| 10 | ~44 USDT | ~88 USDT |
+| 50 | ~143 USDT | ~286 USDT |
+| 100 | ~293 USDT | ~586 USDT |
+
+Dos cosas que hay que saber:
+
+- **Los mínimos mandan.** Con `--usdt 10`, el bot de oro opera 37 USDT y el de ETH 13.77, porque son los contratos más chicos que existen. Por eso el oro pide la mitad del margen de toda la flota.
+- **Es aritmética, no una recomendación.** Dice cuánto pide la flota para que ningún bot se quede sin margen si todos tienen posición a la vez y todos llegan a su freno. No dice si las estrategias ganan; eso lo dice el backtest.
+
+
+### Servidor 24/7
+
+Tres caminos, todos listos en [`despliegue/`](despliegue/):
+
+| Dónde | Cómo |
+|---|---|
+| VPS o AWS (Lightsail / EC2), Ubuntu | `curl -fsSL https://raw.githubusercontent.com/MarxMad/Bitget-Alg/main/despliegue/instalar-vps.sh \| sudo bash` → servicio `flota` de systemd |
+| Railway | *Deploy from GitHub repo*; usa `railway.json`. Llaves, `FLOTA_MODO` y `FLOTA_BOTS` en *Variables* |
+| Docker | `docker build -f despliegue/Dockerfile -t flota .` y `docker run --env-file .env flota` |
+
+Paso a paso, con región, IP fija y checklist: [guía 8](guias/08-varios-bots-y-servidor.md).
+
+## 7. Haz un backtest
 
 No necesita llaves: baja velas públicas de Bitget.
 
@@ -277,6 +360,8 @@ Ninguna de las dos manda órdenes. La prueba con dinero real la hace una persona
 ```
 Bitget-Alg/
 ├── bot.py              ← el bot: corre cualquier estrategia en papel o en tu cuenta
+├── flota.py            ← corre varios bots a la vez (lista en flota.txt)
+├── flota.ejemplo.txt   ← 5 bots de ejemplo; cópialo a flota.txt
 ├── backtest.py         ← prueba cualquier estrategia con velas reales de Bitget
 ├── estrategias/        ← estrategias base + plantilla (aquí construyes la tuya)
 ├── guias/              ← guías paso a paso (empieza aquí)
@@ -284,7 +369,9 @@ Bitget-Alg/
 │   ├── check_conexion.py     revisa tu API key (solo lectura)
 │   ├── descargar_datos.py    baja velas históricas de Bitget a data/bitget/
 │   └── ensayo.py             ensayo general (nunca manda órdenes)
-├── shared/             ← cliente de Bitget, órdenes y salida de la terminal
+├── shared/             ← cliente de Bitget, órdenes, horario y salida de la terminal
+├── despliegue/         ← servidor 24/7: Dockerfile, instalador de VPS, servicio systemd
+├── railway.json        ← configuración para Railway
 ├── tests/              ← pruebas automáticas (python -m unittest)
 ├── scripts/            ← instalación en un paso (setup.sh / setup.ps1)
 └── .env.example        ← plantilla de variables (copia a .env)

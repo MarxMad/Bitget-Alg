@@ -1,0 +1,22 @@
+# Servicio de systemd: la flota arranca sola al prender el servidor y se reinicia si falla.
+# Lo instala despliegue/instalar-vps.sh. A mano:
+#   sudo cp despliegue/flota.service /etc/systemd/system/ && sudo systemctl enable --now flota
+[Unit]
+Description=Flota de bots de Bitget (CriptoUNAM)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=bot
+WorkingDirectory=/home/bot/Bitget-Alg
+# El modo (papel / demo / real) se elige con FLOTA_MODO en .env
+ExecStart=/home/bot/Bitget-Alg/.venv/bin/python flota.py
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=30
+# "systemctl stop flota" manda SIGTERM: cada bot se detiene como con Ctrl+C
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

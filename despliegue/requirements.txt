@@ -1,0 +1,5 @@
+# Lo mínimo para correr bot.py y flota.py en un servidor
+requests==2.31.0
+python-dotenv==1.0.0
+cryptography==50.0.1
+tzdata

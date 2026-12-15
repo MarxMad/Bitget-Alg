@@ -162,7 +162,8 @@ class BitgetFalso:
 
 def args(**kw):
     base = dict(estrategia="tendencia", live=False, symbol="BTCUSDT", tf="1m", usdt=10, apalancamiento=2,
-                stop=0.02, perdida_max=0.10, cada=0, once=True, cerrar_al_salir=False, real=False)
+                stop=0.02, perdida_max=0.10, cada=0, once=True, cerrar_al_salir=False, real=False,
+                nombre="", horario=None, dias="todos", zona="America/Mexico_City")
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -209,6 +210,42 @@ class BotEnPapel(unittest.TestCase):
             b.ciclo()
         self.assertEqual(b.pos, 0)
         self.assertLess(b.pnl, 0)
+
+
+class HorarioDeOperacion(unittest.TestCase):
+    def en(self, h, dia=15):          # 15 dic 2026 es martes
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime(2026, 12, dia, h, 30, tzinfo=ZoneInfo("America/Mexico_City"))
+
+    def test_horario_de_oficina(self):
+        from shared.horario import Horario
+        h = Horario("09:00-16:00", "lun-vie")
+        self.assertTrue(h.abierto(self.en(10)))
+        self.assertFalse(h.abierto(self.en(17)))
+        self.assertFalse(h.abierto(self.en(10, dia=19)))     # sábado
+
+    def test_cruza_medianoche(self):
+        from shared.horario import Horario
+        h = Horario("22:00-02:00", "lun-vie")
+        self.assertTrue(h.abierto(self.en(23)))
+        self.assertTrue(h.abierto(self.en(1)))                # madrugada del martes cuenta como lunes
+        self.assertFalse(h.abierto(self.en(1, dia=14)))       # madrugada del lunes = domingo
+        self.assertFalse(h.abierto(self.en(12)))
+
+    def test_fuera_de_horario_cierra_y_no_abre(self):
+        velas = [{"ts": 1_700_000_000_000 + i * 60_000, "open": 100 + i, "high": 100 + i, "low": 100 + i,
+                  "close": 100 + i, "volumen": 1} for i in range(400)]
+        b, falso = BotEnPapel.armar(None, velas)
+        with self.assertLogs("bot", "INFO"):
+            b.ciclo()
+            self.assertEqual(b.pos, 1)
+            with mock.patch.object(b.horario, "abierto", return_value=False):
+                b.ciclo()
+                self.assertEqual(b.pos, 0)
+                b.ciclo()
+                self.assertEqual(b.pos, 0)
+        self.assertEqual(falso.ordenes, [])
 
 
 class Seguridad(unittest.TestCase):

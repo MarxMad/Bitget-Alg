@@ -59,9 +59,9 @@ dashboard.html
 vercel.json
 .vercelignore
 requirements-vercel.txt
-Dockerfile
-docker-compose.yml
-.dockerignore
+/Dockerfile
+/docker-compose.yml
+/.dockerignore
 .github/
 shared/backtest_engine.py
 herramientas/scan_edges.py

@@ -8,6 +8,10 @@ El bot del taller: corre cualquier estrategia de estrategias/ en Bitget.
     python bot.py --estrategia rsi             # otra estrategia (ver estrategias/)
     python bot.py --rapida 3 --lenta 8         # cambia un parámetro de la estrategia
     python bot.py --once                       # un solo ciclo y termina
+    python bot.py --horario 09:00-16:00 --dias lun-vie   # solo opera en ese horario (hora CDMX)
+
+Para varios bots a la vez: una terminal por bot (un mercado distinto cada uno),
+o todos juntos con  python flota.py flota.toml
 
 La estrategia decide (+1 largo, -1 corto, 0 fuera) y el bot ejecuta. Solo decide
 con velas cerradas, así que nunca cambia de opinión a media vela.
@@ -18,8 +22,11 @@ sesión. Ctrl+C lo detiene; con --live y --cerrar-al-salir también cierra la po
 import argparse
 import logging
 import os
+import signal
 import sys
+import tempfile
 import time
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,10 +38,16 @@ from shared.bitget_client import unwrap
 from shared.config import client_from_env, is_demo, missing_credentials
 from shared.orders import BitgetError, load_specs, ok, qty_for
 from shared import consola as C
+from shared.horario import Horario
 
 log = logging.getLogger("bot")
 SEG = {"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1H": 3600, "4H": 14400}
 LADO = {1: "LARGO", -1: "CORTO", 0: "FUERA"}
+SALIDA_ALTO, SALIDA_MERCADO_OCUPADO = 3, 4   # códigos de salida: flota.py no reinicia estos bots
+
+
+class Alto(Exception):
+    """El freno de pérdida de la sesión se activó: el bot se detiene y no debe reiniciarse."""
 
 
 class Bot:
@@ -45,14 +58,42 @@ class Bot:
         self.cli = client_from_env() if a.live else None
         self.specs = load_specs(self.cli or self.pub)
         if a.symbol not in self.specs:
-            raise SystemExit(f"{a.symbol} no existe en este entorno. Prueba BTCUSDT o ETHUSDT.")
+            print(f"{a.symbol} no existe en este entorno. Prueba BTCUSDT o ETHUSDT.", file=sys.stderr)
+            sys.exit(2)
         self.hedge = False
         self.pos = 0          # +1 largo, -1 corto, 0 sin posición
         self.entrada = None
         self.pnl = 0.0        # P&L realizado de la sesión (papel)
         self.qty = None
         self.operaciones = 0  # posiciones abiertas en la sesión
-        self.ultima_vela = None
+        self.nocional = a.usdt  # tamaño real de la posición abierta (puede subir al mínimo del contrato)
+        self.horario = Horario(a.horario, a.dias, a.zona)
+        self.en_horario = None
+        self.candado = None
+
+    # ─── un bot por mercado (solo --live) ───────────────────────────────────
+    def apartar_mercado(self):
+        """Dos bots en vivo sobre el mismo par se pisan: comparten la posición en Bitget."""
+        ruta = os.path.join(tempfile.gettempdir(), f"bitget-bot-{self.a.symbol}.lock")
+        try:
+            otro = int(open(ruta).read().split()[0])
+            if otro != os.getpid():
+                os.kill(otro, 0)
+                log.error(f"Ya hay otro bot en vivo en {self.a.symbol} (proceso {otro}). "
+                          "Usa otro --symbol: en Bitget la posición de un par es una sola.")
+                sys.exit(SALIDA_MERCADO_OCUPADO)
+        except (FileNotFoundError, ValueError, IndexError, ProcessLookupError):
+            pass
+        except PermissionError:
+            log.error(f"Ya hay otro bot en vivo en {self.a.symbol}.")
+            sys.exit(SALIDA_MERCADO_OCUPADO)
+        with open(ruta, "w") as f:
+            f.write(f"{os.getpid()} {self.a.estrategia}")
+        self.candado = ruta
+
+    def soltar_mercado(self):
+        if self.candado and os.path.exists(self.candado):
+            os.remove(self.candado)
 
     # ─── datos ──────────────────────────────────────────────────────────────
     def velas(self):
@@ -92,20 +133,21 @@ class Bot:
     def cerrar(self, px, motivo):
         if not self.pos:
             return
-        ganancia = (px / self.entrada - 1) * self.pos * self.a.usdt
+        ganancia = (px / self.entrada - 1) * self.pos * self.nocional
+        costo = self.nocional * 0.0006 * 2
+        self.pnl += ganancia - costo
         if self.a.live:
             ok(self.cli.close_positions(self.a.symbol))
             log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {px:,.2f} · {motivo}",
-                              C.fondo_amarillo) + f"  ~{C.dinero(ganancia)}")
+                              C.fondo_amarillo) + f"  ~{C.dinero(ganancia - costo)}")
         else:
-            costo = self.a.usdt * 0.0006 * 2
-            self.pnl += ganancia - costo
             log.info(C.evento("✖ CIERRO", f"{'LARGO' if self.pos > 0 else 'CORTO'} {self.a.symbol} a {px:,.2f} · {motivo}",
                               C.fondo_amarillo) + f"  {C.dinero(ganancia - costo)} {C.gris('con comisiones · papel')}")
         self.pos, self.entrada = 0, None
 
     def abrir(self, lado, px):
         qty = qty_for(self.a.usdt, px, self.specs[self.a.symbol], at_least_min=True)
+        self.nocional = float(qty) * px
         nombre = "LARGO" if lado > 0 else "CORTO"
         if self.a.live:
             kw = {"pos_side": "long" if lado > 0 else "short"} if self.hedge else {}
@@ -124,27 +166,41 @@ class Bot:
         self.operaciones += 1
 
     # ─── ciclo ──────────────────────────────────────────────────────────────
+    def revisar_horario(self, px=None):
+        """True si puede operar ahora. Al salir del horario cierra la posición."""
+        abierto = self.horario.abierto()
+        if abierto != self.en_horario and not self.horario.siempre:
+            if abierto:
+                log.info(C.evento("▶ HORARIO", f"dentro de horario ({self.horario}): opero", C.fondo_cian))
+            else:
+                log.info(C.evento("⏸ HORARIO", f"fuera de horario ({self.horario}): no abro nada", C.fondo_amarillo))
+        self.en_horario = abierto
+        if not abierto and self.pos:
+            self.cerrar(px or self.precio(), "fin del horario")
+        return abierto
+
     def ciclo(self):
+        if not self.revisar_horario():
+            return
         velas = self.velas()
         lado = int(self.est.senal(velas, self.p, self.pos))
         if lado not in (1, -1, 0):
             raise ValueError(f"senal() devolvió {lado}; debe ser 1, -1 o 0")
         px = self.precio()
-        flotante = (px / self.entrada - 1) * self.pos * self.a.usdt if self.pos else 0.0
+        flotante = (px / self.entrada - 1) * self.pos * self.nocional if self.pos else 0.0
         estado = {1: "en largo", -1: "en corto", 0: "sin posición"}[self.pos]
         extra = f"{C.SEP}{self.est.info(velas, self.p)}" if hasattr(self.est, "info") else ""
         log.info(f"{C.negritas(self.a.symbol)} {C.cian(f'{px:,.2f}')}{extra}{C.SEP}"
                  f"señal {C.senal(lado)}{C.SEP}{estado} {C.dinero(flotante)}")
 
-        if self.pos and flotante < -self.a.usdt * self.a.stop:
+        if self.pos and flotante < -self.nocional * self.a.stop:
             self.cerrar(px, f"stop {self.a.stop:.0%}")
             self.bloqueado = lado      # no reabrir hasta que la señal cambie
-            return
+        if self.pnl < -self.a.usdt * self.a.perdida_max:
+            raise Alto(C.evento("🛑 ALTO", f"pérdida de la sesión {self.pnl:.2f} USDT: me detengo.", C.fondo_rojo))
         if getattr(self, "bloqueado", None) == lado:
             return
         self.bloqueado = None
-        if self.pnl < -self.a.usdt * self.a.perdida_max:
-            raise SystemExit(C.evento("🛑 ALTO", f"pérdida de la sesión {self.pnl:.2f} USDT: me detengo.", C.fondo_rojo))
         if lado != self.pos:
             self.cerrar(px, "cambio de señal")
             if lado:
@@ -155,15 +211,22 @@ class Bot:
                C.fondo_rojo(" ⚠  REAL · DINERO DE VERDAD ") if self.a.live else \
                C.verde("PAPEL · precios reales, órdenes simuladas")
         params = ", ".join(f"{k}={v}" for k, v in self.p.items())
-        print(C.encabezado("BOT DE TRADING · CriptoUNAM × Bitget", [
-            ("Estrategia", f"{C.negritas(self.a.estrategia)} ({params})"),
-            ("Mercado", f"{self.a.symbol} · velas de {self.a.tf} · revisa cada {self.a.cada} s"),
-            ("Modo", modo),
-            ("Tamaño", f"{self.a.usdt:g} USDT por operación · apalancamiento {self.a.apalancamiento}x"),
-            ("Frenos", f"stop {self.a.stop:.0%} por operación · pérdida máx. {self.a.perdida_max:.0%} de la sesión"),
-            ("Leyenda", f"{C.senal(1)}  {C.senal(-1)}  {C.senal(0)}   ·   Ctrl+C lo detiene"),
-        ]), flush=True)
+        if os.getenv("FLOTA"):      # dentro de flota.py: una sola línea por bot
+            print(f"{C.negritas(self.a.estrategia)} ({params}){C.SEP}{self.a.symbol} {self.a.tf}{C.SEP}"
+                  f"{self.a.usdt:g} USDT {self.a.apalancamiento}x{C.SEP}horario {self.horario}{C.SEP}{modo}", flush=True)
+        else:
+            titulo = "BOT DE TRADING · CriptoUNAM × Bitget" + (f" · {self.a.nombre}" if self.a.nombre else "")
+            print(C.encabezado(titulo, [
+                ("Estrategia", f"{C.negritas(self.a.estrategia)} ({params})"),
+                ("Mercado", f"{self.a.symbol} · velas de {self.a.tf} · revisa cada {self.a.cada} s"),
+                ("Modo", modo),
+                ("Tamaño", f"{self.a.usdt:g} USDT por operación · apalancamiento {self.a.apalancamiento}x"),
+                ("Frenos", f"stop {self.a.stop:.0%} por operación · pérdida máx. {self.a.perdida_max:.0%} de la sesión"),
+                ("Horario", str(self.horario)),
+                ("Leyenda", f"{C.senal(1)}  {C.senal(-1)}  {C.senal(0)}   ·   Ctrl+C lo detiene"),
+            ]), flush=True)
         if self.a.live:
+            self.apartar_mercado()
             self.preparar_cuenta()
         while True:
             try:
@@ -191,6 +254,12 @@ def main():
     ap.add_argument("--perdida-max", type=float, default=0.10, help="pérdida de la sesión que detiene el bot")
     ap.add_argument("--cada", type=int, default=20, help="segundos entre revisiones")
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--nombre", default="", help="etiqueta del bot, útil con varios a la vez")
+    ap.add_argument("--horario", default=None, metavar="HH:MM-HH:MM",
+                    help="solo opera en esas horas, p. ej. 09:00-16:00 (cruza medianoche: 22:00-02:00)")
+    ap.add_argument("--dias", default="todos", help="lun-vie, sab-dom, lun,mie,vie o todos")
+    ap.add_argument("--zona", default=os.getenv("BOT_ZONA", "America/Mexico_City"),
+                    help="zona horaria del horario")
     ap.add_argument("--cerrar-al-salir", action="store_true", help="con --live, cierra la posición al salir")
     ap.add_argument("--real", "--yo-se-que-es-real", dest="real", action="store_true",
                     help="confirma que con BITGET_DEMO=0 y --live operas dinero real")
@@ -198,7 +267,16 @@ def main():
     est = estrategias.cargar(a.estrategia)
     p = parametros(est, extra, ap)
 
-    logging.basicConfig(level=logging.INFO, format=C.gris("%(asctime)s") + C.SEP + "%(message)s", datefmt="%H:%M:%S")
+    # Dentro de flota.py cada línea ya lleva el nombre del bot.
+    etiqueta = C.negritas(f"[{a.nombre}]") + " " if a.nombre and not os.getenv("FLOTA") else ""
+    logging.basicConfig(level=logging.INFO, format=C.gris("%(asctime)s") + C.SEP + etiqueta + "%(message)s",
+                        datefmt="%H:%M:%S")
+    try:
+        zona = Horario(a.horario, a.dias, a.zona).zona
+        # La hora de los logs en la zona del horario, aunque el servidor esté en UTC.
+        logging.Formatter.converter = staticmethod(lambda t: datetime.fromtimestamp(t, zona).timetuple())
+    except (ValueError, KeyError) as e:
+        ap.error(f"--horario/--dias/--zona no válidos ({e}). Ejemplo: --horario 09:00-16:00 --dias lun-vie")
     load_dotenv()
     if "rapida" in p and p["lenta"] <= p["rapida"]:
         ap.error("--lenta debe ser mayor que --rapida")
@@ -211,19 +289,29 @@ def main():
             ap.error("BITGET_DEMO=0: esto opera DINERO REAL. Si es lo que quieres, agrega --real "
                      "y usa un monto pequeño, por ejemplo: python bot.py --live --real --usdt 10")
 
+    # En un servidor (Docker, Railway, systemd) "detener" manda SIGTERM: lo tratamos igual que Ctrl+C.
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt))
     bot = Bot(a, est, p)
+    codigo = 0
     try:
         bot.correr()
+    except Alto as e:
+        log.error(str(e))
+        codigo = SALIDA_ALTO
     except KeyboardInterrupt:
-        log.info("Detenido con Ctrl+C.")
+        for sig in (signal.SIGINT, signal.SIGTERM):   # que un segundo Ctrl+C no corte el cierre
+            signal.signal(sig, signal.SIG_IGN)
+        log.info("Detenido.")
         if a.live and a.cerrar_al_salir and bot.pos:
             bot.cerrar(bot.precio(), "salida")
         elif a.live and bot.pos:
             log.info("La posición sigue abierta en Bitget. Ciérrala en la app o corre con --cerrar-al-salir.")
-    if not a.live:
-        log.info(f"{C.negritas('Resultado en papel')}{C.SEP}{bot.operaciones} {'operación' if bot.operaciones == 1 else 'operaciones'}{C.SEP}"
-                 f"{C.dinero(bot.pnl)} realizados")
-
+    finally:
+        bot.soltar_mercado()
+        log.info(f"{C.negritas('Resultado de la sesión' + ('' if a.live else ' en papel'))}{C.SEP}"
+                 f"{bot.operaciones} {'operación' if bot.operaciones == 1 else 'operaciones'}{C.SEP}"
+                 f"{C.dinero(bot.pnl)} realizados{' (aprox.)' if a.live else ''}")
+    sys.exit(codigo)
 
 if __name__ == "__main__":
     main()
