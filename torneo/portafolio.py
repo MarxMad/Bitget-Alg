@@ -404,7 +404,7 @@ class Portafolio:
         vivos = {s for s in self.specs}
         tend = [s for s in lista(UNIVERSO_TEND) if s in vivos and s not in excl]
         cripto = sorted([s for s in vivos if s not in self.rwa and s not in excl and s in px],
-                        key=lambda s: -px[s][1])[:200]
+                        key=lambda s: -px[s][1])[:200] if p.peso_mom else []
         log.info(f"Bajando velas: {len(tend)} activos de tendencia (4H y 1D) y {len(cripto)} monedas (1D)…")
         c4, c1, v1 = {}, {}, {}
         for s in tend:
@@ -422,7 +422,9 @@ class Portafolio:
         wt_fila = senal_tendencia(C4, p).ffill().iloc[-1]
         elegidos = elegir_liquidos(liq, tend, p.tend_n)
         wt = pesos_tendencia(wt_fila, elegidos)
-        if es_slot(slot)(p.mom_cada) or not self.e["wm"]:
+        if not p.peso_mom:
+            self.e["wm"] = {}
+        elif es_slot(slot)(p.mom_cada) or not self.e["wm"]:
             mom = C1.pct_change(p.mom_dias, fill_method=None).iloc[-1]
             self.e["wm"] = pesos_momentum(mom, liq, [s for s in cripto], p)
             log.info(f"Momentum recalculado: {sum(1 for w in self.e['wm'].values() if w > 0)} largos, "
