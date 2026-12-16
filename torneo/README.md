@@ -1,0 +1,148 @@
+# Torneo Copa LATAM de Bitget · los dos bots del equipo CriptoUNAM
+
+Dos bots con trabajos distintos. Cada miembro del equipo los corre en **su propia cuenta**:
+
+| | Bot 1 · Volumen (`volumen.py`) | Bot 2 · ROI (`roi.py`) |
+|---|---|---|
+| Para qué | Hacer volumen de futuros barato | Que el ROI termine en positivo |
+| Cuántas operaciones | Cientos al día | 2 a 4 al mes por moneda |
+| Cuánto dura cada una | Segundos o minutos | Días o semanas |
+| Gana dinero | **No.** Cuesta ~25-55 USDT por cada 100,000 de volumen | Esperado positivo a largo plazo; en 27 días es casi una moneda al aire |
+| Órdenes | Limit post-only (maker) | A mercado |
+
+> Nada de esto es asesoría financiera. Un backtest no garantiza el futuro. Arriesga solo lo que puedas perder.
+
+## Lo que dicen las reglas del torneo (y por qué cambian el plan)
+
+Leído de la página del torneo el 16 dic 2026:
+
+- **Cuenta todo el volumen de futuros perpetuos USDT-M** (BTC, ETH, SOL…). No cuentan pares USDC/USDT ni monedas sin comisión.
+- **Premio de equipo:** el equipo necesita **≥ 5,000,000 USDT** de volumen **y ROI > 0**.
+- **Premio individual dentro del equipo:** cada persona necesita **≥ 100,000 USDT** de volumen **y ROI positivo**.
+- **Tarjetas de reinicio de ROI:** te regresan el ROI y el PnL a **0**. Se ganan al registrarte y al llegar a 10k, 100k, 500k, 1M y 5M de volumen (hasta 3 por persona). **No se pueden usar en las últimas 24 horas** del torneo.
+- Las cuentas de market maker institucional no participan. Operar con tu cuenta personal en el libro público está permitido. **Nunca operes contra otra cuenta tuya o del equipo**: eso es wash trading y descalifica.
+
+Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese orden**.
+
+## El plan en 3 fases
+
+| Fase | Fechas | Qué corre | Meta |
+|---|---|---|---|
+| **1. Volumen** | ahora → ~4 ene | `volumen.py` | 100,000 USDT de volumen por persona (gana 2 tarjetas más) |
+| **2. Reinicio** | en cuanto llegues a 100k | nada | Si tu ROI está negativo, usa **una tarjeta de reinicio** en la página del torneo: ROI = 0 |
+| **3. ROI** | después del reinicio → 11 ene | `roi.py` | Terminar con ROI > 0. Si va negativo y aún faltan más de 24 h, puedes reiniciar otra vez |
+
+Por qué en ese orden: el bot de volumen siempre pierde un poco (es el costo del boleto). La tarjeta borra esa pérdida **del ROI del torneo**. El dinero de las comisiones sí se gasta de verdad.
+
+**Cuánto volumen hace falta:** el 3er lugar lleva ~2.4 M y el mínimo para premio de equipo es 5 M. Con 50 personas a 100k cada una, son 5 M.
+
+## Bot 1 · Volumen
+
+### Cómo funciona
+
+```
+SIN POSICIÓN ──► pone COMPRA en el mejor bid + VENTA en el mejor ask (post-only = maker)
+     │             si el precio se aleja más de --recotizar, las mueve
+     ▼
+SE LLENA UNA ──► cancela la otra y pone la salida:
+     │             TP: limit post-only a entrada ± --tp %          (maker 0.02 %)
+     │             SL: si va --sl % en contra, cierra a mercado     (taker 0.06 %)
+     │             TIEMPO: a los --tiempo s sin TP, la salida persigue el mejor precio (maker)
+     ▼
+CERRADA ──► suma volumen (entrada + salida) y vuelve a empezar
+```
+
+### Parámetros
+
+| Parámetro | Por defecto | Qué significa | Ejemplo con 1,000 USDT por orden |
+|---|---|---|---|
+| `--usdt` | 100 | Tamaño de cada orden (nocional) | 1,000 |
+| `--apalancamiento` | 10 | Margen que aparta: tamaño ÷ apalancamiento | 1,000 ÷ 10 = 100 USDT de margen |
+| `--tp` | **0.05 %** | Ganancia en precio para salir como maker | +0.50 USDT brutos, **+0.10 netos** tras 0.04 % de comisión |
+| `--sl` | **0.30 %** | Pérdida en precio que cierra a mercado | −3.00 USDT − 0.80 de comisión = **−3.80** |
+| `--tiempo` | **120 s** | Si no tocó el TP, sale al mejor precio del libro | sale cerca de break-even, como maker |
+| `--recotizar` | 0.02 % | Cuánto se aleja el precio antes de mover las entradas | |
+| `--perdida-max` | 10 USDT | Pérdida de la sesión que apaga el bot | |
+| `--meta-volumen` | 100,000 | Volumen al que se apaga solo | |
+
+Por qué el SL está **6 veces** más lejos que el TP: con TP y SL iguales, el SL (taker) se comería todo. Con un SL lejano, la mayoría de las vueltas cierran por TP o por tiempo, como maker.
+
+### Cuánto cuesta (backtest, 14 días de velas de 1m, BTC y ETH)
+
+| Supuesto | Costo por cada 100,000 USDT de volumen |
+|---|---|
+| Solo comisiones maker (piso) | 20 USDT |
+| Neutral (llenados al azar) | **25-36 USDT** |
+| Pesimista (siempre se llena el lado que pierde) | **47-55 USDT** |
+
+Con 1,000 USDT por orden hace unos 100,000 de volumen en 2-3 horas. Para 100k, planea **gastar 25-55 USDT**.
+
+```bash
+python torneo/volumen.py --backtest --dias 7 --usdt 1000      # medir
+python torneo/volumen.py --usdt 1000                          # PAPEL (libro real, órdenes simuladas)
+python torneo/volumen.py --live --real --usdt 1000            # REAL
+python torneo/volumen.py --live --real --usdt 1000 --symbol BTCUSDT   # otro par
+```
+
+Requisitos en real: cuenta de futuros en **modo una dirección** y un solo bot por par.
+
+## Bot 2 · ROI
+
+### Cómo funciona
+
+```
+Cada 30 s mira las velas CERRADAS de 4H:
+  EMA 20 cruza arriba de EMA 50  → abre LARGO     EMA 20 cruza abajo → abre CORTO
+Con posición abierta:
+  SL        entrada ∓ 3 ATR                   fijo al entrar
+  TRAILING  el SL se mueve detrás del mejor cierre a 5 ATR (solo a favor, nunca regresa)
+  CRUCE     si las EMAs se cruzan al revés → cierra
+  TP        ninguno (por defecto)
+```
+
+**ATR** = cuánto se mueve el precio en una vela de 4H, en promedio. Hoy en BTC ~1,160 USDT, así que el SL queda ~3,500 USDT (~8 %) lejos.
+
+### Parámetros
+
+| Parámetro | Por defecto | Qué significa |
+|---|---|---|
+| `--tf` | 4H | Velas de la señal |
+| `--rapida` / `--lenta` | 20 / 50 | EMAs del cruce |
+| `--sl` | **3 ATR** | Distancia del stop loss inicial |
+| `--tp` | **0** (apagado) | Toma de ganancia fija en ATR. Probado con 4 y 8 ATR: empeoró en todas las monedas |
+| `--trailing` | **5 ATR** | El stop persigue la ganancia. Es la toma de ganancia real del bot |
+| `--riesgo` | **2 %** | Lo que pierdes si toca el SL. Tamaño = capital × 2 % ÷ distancia al SL |
+| `--apalancamiento` | 5 | Tope de tamaño: el bot nunca abre más de capital × apalancamiento × 0.9 |
+| `--entrar-ya` | apagado | Al arrancar, entra a favor de la tendencia actual sin esperar un cruce nuevo |
+
+Ejemplo: 200 USDT de capital, SL a 8 % → posición de 200 × 2 % ÷ 8 % = 50 USDT. Si toca el SL, pierdes 4 USDT (2 %).
+
+### Backtest (900 días de 4H, comisión 0.06 % por lado, riesgo 2 %)
+
+| Moneda | 1a mitad | 2a mitad | Caída máx. | Ventanas de 27 días en positivo |
+|---|---|---|---|---|
+| BTC | +9 % | +12 % | 16 % | 42 % |
+| ETH | +27 % | +4 % | 20 % | 47 % |
+| SOL | +38 % | +25 % | 11 % | 56 % |
+
+Gana 1 de cada 3 operaciones; la ganadora promedio es 2-3 veces la perdedora. **Para el torneo:** en 27 días terminó en positivo la mitad de las veces. Por eso existe la fase 2: si se va negativo, la tarjeta de reinicio lo regresa a 0.
+
+Estos valores se eligieron entre 144 combinaciones, y eso infla el backtest. Mídelo tú: `python torneo/roi.py --backtest`.
+
+```bash
+python torneo/roi.py --backtest                              # BTC, ETH, SOL
+python torneo/roi.py --entrar-ya                             # PAPEL
+python torneo/roi.py --live --real --symbol BTCUSDT          # REAL
+python torneo/roi.py --live --real --symbol SOLUSDT --riesgo 1   # otra moneda, menos riesgo
+```
+
+**Importante:** el SL lo vigila el bot. Si apagas la compu, nadie cuida la posición. Ponlo también en la app (Futuros → Posiciones → TP/SL) con el precio que imprime el bot, o corre el bot en un servidor 24/7 (`guias/08-varios-bots-y-servidor.md`).
+
+## Checklist para cada miembro
+
+1. Unirse al equipo CriptoUNAM (código **8N38YYRS**) con ≥ 100 USDT en futuros.
+2. API key con permiso de **trading de futuros**, sin retiros (`guias/02-api-key-demo.md`).
+3. Futuros en **modo una dirección**.
+4. Correr cada bot en **papel** 10 minutos antes de usar `--live --real`.
+5. Fase 1 → volumen hasta 100k · Fase 2 → tarjeta de reinicio si el ROI es negativo · Fase 3 → bot de ROI.
+6. Nunca dos bots en el mismo par: comparten la posición de Bitget.

@@ -662,6 +662,8 @@ Compite con lo que construyas aquí. Inscríbete con el equipo de CriptoUNAM (c�
 
 👉 [Inscribirme al torneo](https://www.bitget.com/es/activity/competitionNew/f81cc854704753a88164042c970fe69d?teamId=1530&name=BGUSER-8N38YYRS&clacCode=8N38YYRS)
 
+**Bots del equipo para el torneo:** [`torneo/`](torneo/README.md) tiene un bot de volumen (maker, TP/SL en %) y un bot de ROI (tendencia 4H con SL y trailing en ATR), con el plan en 3 fases que usa las tarjetas de reinicio de ROI.
+
 ## Licencia
 
 MIT. Úsalo para aprender; si operas con dinero real, la responsabilidad es tuya.
