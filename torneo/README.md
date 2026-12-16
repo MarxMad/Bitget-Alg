@@ -43,6 +43,7 @@ PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # ca
 | `META` | 400,000 | Volumen al que se apaga el de volumen |
 | `CAPITAL_ROI` | 50 | USDT del bot de ROI (modo agresivo: 20 criptos, `--apal 10`, solo cripto) |
 | `FRENO_ROI` | 40 | % de `CAPITAL_ROI` que, si se pierde, cierra todo y apaga el de ROI |
+| `GRABAR` | 1 | Graba el libro de órdenes de `PAR` mientras corren (`[LIBRO]`), para medir después con `analizar_libro.py`. `GRABAR=0` lo apaga |
 
 Si uno de los dos se apaga (meta de volumen, freno), el otro sigue corriendo.
 
@@ -298,6 +299,8 @@ python herramientas/analizar_libro.py --symbol ETHUSDT
 ```
 
 El análisis dice (1) cuánto se mueve el precio a 5, 15, 30 y 60 s después de que el libro se carga hacia un lado, y (2) cuánto gana o pierde el bot si solo cotiza del lado que dice la señal, con llenados conservadores (la orden entra al final de la fila de su precio). Se elige con la primera mitad del tiempo y se confirma con la segunda. **Si la segunda mitad no sale positiva, la respuesta es no.**
+
+`analizar_libro.py` también entrena una **IA sencilla** (regresión ridge con numpy) que combina todas las señales y el movimiento de los últimos 10 y 30 s para predecir los próximos 15 s. Se entrena solo con la primera mitad y se califica en la segunda, igual que las demás.
 
 Primera lectura (10 minutos de ETH, demasiado poco para concluir): las señales del libro movían el precio ~0.01 % a favor, la cuarta parte de lo que se necesita.
 

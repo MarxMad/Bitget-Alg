@@ -25,6 +25,9 @@ Señales (todas entre −1 y +1; positivo = presión compradora):
     imb15  igual con 15 niveles
     flujo  (compras − ventas a mercado) / total en los últimos 10 s
     combo  promedio de imb5 y flujo
+    ia     modelo (regresión ridge) que combina todas las anteriores + el movimiento de
+           los últimos 10 y 30 s para predecir los próximos 15 s. Se entrena SOLO con
+           la 1a mitad; su resultado de la 1a mitad está inflado, el que cuenta es la 2a.
 """
 import argparse
 import glob
@@ -66,7 +69,31 @@ def senales(L, T, ventana_s=10):
     tot = ct[hi] - ct[lo]
     L["flujo"] = np.where(tot > 0, (cs[hi] - cs[lo]) / np.where(tot > 0, tot, 1), 0.0)
     L["combo"] = (L.imb5 + L.flujo) / 2
+    for seg in (10, 30):
+        idx = np.searchsorted(L.ts.values, L.ts.values - seg * 1000)
+        L[f"mov{seg}"] = (L.mid.values / L.mid.values[idx] - 1) * 100
     return L.fillna(0.0)
+
+
+RASGOS = ["imb1", "imb5", "imb15", "flujo", "mov10", "mov30"]
+
+
+def entrenar_ia(m1, horizonte=15, ridge=1.0):
+    """Regresión ridge del movimiento a 'horizonte' s. Devuelve una función L → señal en [-1, 1]."""
+    y = futuro(m1, horizonte)
+    ok = np.isfinite(y)
+    X = m1.loc[ok, RASGOS].values
+    mu, sd = X.mean(axis=0), X.std(axis=0) + 1e-12
+    Z = np.column_stack([np.ones(ok.sum()), (X - mu) / sd])
+    A = Z.T @ Z + ridge * np.eye(Z.shape[1])
+    A[0, 0] -= ridge
+    w = np.linalg.solve(A, Z.T @ y[ok])
+    escala = np.quantile(np.abs(Z @ w - w[0]), 0.99) + 1e-12
+
+    def predecir(L):
+        Zl = (L[RASGOS].values - mu) / sd
+        return np.clip((Zl @ w[1:]) / escala, -1, 1)
+    return predecir, dict(zip(["const"] + RASGOS, w))
 
 
 def futuro(L, seg):
@@ -191,8 +218,19 @@ def main():
     T1, T2 = T[T.ts < corte].reset_index(drop=True), T[T.ts >= corte].reset_index(drop=True)
     h1, h2 = horas / 2, horas / 2
 
+    predecir, pesos = entrenar_ia(m1)
+    m1["ia"], m2["ia"] = predecir(m1), predecir(m2)
+    y2 = futuro(m2, 15)
+    ok = np.isfinite(y2)
+    corr = np.corrcoef(m2.ia.values[ok], y2[ok])[0, 1] if ok.sum() > 10 else np.nan
+    q80, q20 = np.quantile(m2.ia.values, 0.8), np.quantile(m2.ia.values, 0.2)
+    dif = np.nanmean(y2[m2.ia.values >= q80]) - np.nanmean(y2[m2.ia.values <= q20])
+    print("\n   IA (entrenada con la 1a mitad, medida en la 2a): "
+          f"correlación con los próximos 15 s {corr:+.3f} · dif alcista − bajista {dif:+.4f} %")
+    print("   pesos: " + " · ".join(f"{k} {v:+.4f}" for k, v in pesos.items()))
+
     variantes = [("siempre", None, 0.0)]
-    for s in SENALES:
+    for s in SENALES + ["ia"]:
         x = np.abs(m1[s].values)
         for q in (0.7, 0.9):
             variantes.append((f"{s} ≥ {np.quantile(x, q):.2f}", s, float(np.quantile(x, q))))
