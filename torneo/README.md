@@ -286,6 +286,21 @@ python herramientas/corto_plazo.py            # 8 familias × 1m/5m/15m, bruto /
 python herramientas/corto_tendencia.py        # entradas cortas a favor de la tendencia de 4H
 ```
 
+## ¿Puede el libro de órdenes hacer ganar al bot de volumen?
+
+Cada vuelta maker → maker paga 0.04 %. Para que salga positiva, el precio tiene que moverse más que eso a favor, y con velas de 1m no encontramos cómo predecirlo. La siguiente apuesta es el **libro de órdenes** (cuánto hay esperando para comprar y vender) y el **flujo** de compras y ventas a mercado, que es lo que usan los market makers profesionales. Eso no viene en las velas: hay que grabarlo.
+
+```bash
+# 1. grabar (solo datos públicos, no toca tu cuenta). caffeinate evita que la Mac se duerma
+caffeinate -i python herramientas/grabar_libro.py --symbols ETHUSDT,BTCUSDT,SOLUSDT
+# 2. medir (cuando haya al menos un día; mejor varios)
+python herramientas/analizar_libro.py --symbol ETHUSDT
+```
+
+El análisis dice (1) cuánto se mueve el precio a 5, 15, 30 y 60 s después de que el libro se carga hacia un lado, y (2) cuánto gana o pierde el bot si solo cotiza del lado que dice la señal, con llenados conservadores (la orden entra al final de la fila de su precio). Se elige con la primera mitad del tiempo y se confirma con la segunda. **Si la segunda mitad no sale positiva, la respuesta es no.**
+
+Primera lectura (10 minutos de ETH, demasiado poco para concluir): las señales del libro movían el precio ~0.01 % a favor, la cuarta parte de lo que se necesita.
+
 ## Estrategias de portafolio: cripto + oro, acciones y forex
 
 Probadas el 16 dic 2026 con `herramientas/estrategias_futuros.py`. Bitget tiene 923 perpetuos USDT-M. Unos 460 son "RWA" (oro XAU, plata XAG, petróleo CL, acciones como NVDA y QQQ, forex como EURUSD y USDJPY), pagan la misma comisión y **cuentan para el volumen del torneo**. Todas las pruebas cobran comisión taker (0.06 %) en cada cambio de posición.
