@@ -51,9 +51,9 @@ MAKER, TAKER = 0.0002, 0.0006
 
 @dataclass
 class Params:
-    tp: float = 0.05          # % sobre la entrada donde se pone la salida maker
-    sl: float = 0.30          # % en contra que cierra a mercado
-    tiempo: int = 120         # segundos antes de perseguir el precio para salir
+    tp: float = 0.02          # % sobre la entrada donde se pone la salida maker
+    sl: float = 1.00          # % en contra que cierra a mercado (casi nunca llega: antes sale por tiempo)
+    tiempo: int = 60          # segundos antes de perseguir el precio para salir
     recotizar: float = 0.02   # % que se aleja el precio antes de mover las órdenes de entrada
 
 

@@ -561,7 +561,8 @@ def correr_vivo(a, p):
                      if p.peso_mom else C.gris(f"apagado (necesita ≥ {CAPITAL_COMPLETO} USDT para diversificar)")),
         ("Rebalanceo", f"diario a las {HORA_UTC}:05 UTC (10:05 CDMX)"),
         ("Freno", f"cierra todo si pierde {a.perdida_max} % del capital"),
-        ("No toca", ", ".join(a.excluir) if a.excluir else C.amarillo("nada excluido: ¿y el par del bot de volumen?")),
+        ("No toca", (", ".join(a.excluir_usuario) or "—") + (" + oro, plata, petróleo, acciones y forex" if a.solo_cripto else "")
+         if a.excluir else C.amarillo("nada excluido: ¿y el par del bot de volumen?")),
         ("Estado", os.path.relpath(bot.ruta, RAIZ)),
     ]), flush=True)
     try:
@@ -603,6 +604,8 @@ def main():
                     help=f"auto: 'completo' (tendencia + momentum) con ≥ {CAPITAL_COMPLETO} USDT, "
                          "'chico' (solo tendencia) con menos. manual: usa los --parámetros tal cual")
     ap.add_argument("--excluir", default="", help="pares que NO toca (el del bot de volumen), separados por coma")
+    ap.add_argument("--solo-cripto", action="store_true",
+                    help="no opera oro, plata, petróleo, acciones ni forex (excluye la lista RWA)")
     ap.add_argument("--apal-simbolo", type=int, default=10, help="apalancamiento que se fija en cada par (margen)")
     ap.add_argument("--perdida-max", type=float, default=15, help="%% del capital para cerrar todo y parar")
     ap.add_argument("--cada", type=float, default=300, help="segundos entre revisiones")
@@ -616,6 +619,9 @@ def main():
     ap.add_argument("--comparar", action="store_true", help="con --backtest: varios tamaños de universo")
     a = ap.parse_args()
     a.excluir = [s.strip().upper() for s in a.excluir.split(",") if s.strip()]
+    a.excluir_usuario = list(a.excluir)
+    if a.solo_cripto:
+        a.excluir += [s for s in lista(UNIVERSO_RWA) if s not in a.excluir]
     logging.basicConfig(level=logging.INFO, format=C.gris("%(asctime)s") + C.SEP + "%(message)s", datefmt="%H:%M:%S")
     valores = {k: getattr(a, k) for k in asdict(d)}
     if a.perfil != "manual":

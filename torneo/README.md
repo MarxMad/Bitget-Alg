@@ -70,24 +70,24 @@ CERRADA ──► suma volumen (entrada + salida) y vuelve a empezar
 |---|---|---|---|
 | `--usdt` | 100 | Tamaño de cada orden (nocional) | 1,000 |
 | `--apalancamiento` | 10 | Margen que aparta: tamaño ÷ apalancamiento | 1,000 ÷ 10 = 100 USDT de margen |
-| `--tp` | **0.05 %** | Ganancia en precio para salir como maker | +0.50 USDT brutos, **+0.10 netos** tras 0.04 % de comisión |
-| `--sl` | **0.30 %** | Pérdida en precio que cierra a mercado | −3.00 USDT − 0.80 de comisión = **−3.80** |
-| `--tiempo` | **120 s** | Si no tocó el TP, sale al mejor precio del libro | sale cerca de break-even, como maker |
+| `--tp` | **0.02 %** | Ganancia en precio para salir como maker | +0.20 USDT brutos, **−0.20 netos** tras 0.04 % de comisión (cubre la mitad del costo) |
+| `--sl` | **1.0 %** | Pérdida en precio que cierra a mercado | −10 USDT − 0.80 de comisión = **−10.80**. Casi nunca llega: antes sale por tiempo |
+| `--tiempo` | **60 s** | Si no tocó el TP, sale al mejor precio del libro | sale cerca de break-even, como maker |
 | `--recotizar` | 0.02 % | Cuánto se aleja el precio antes de mover las entradas | |
 | `--perdida-max` | 10 USDT | Pérdida de la sesión que apaga el bot | |
 | `--meta-volumen` | 100,000 | Volumen al que se apaga solo | |
 
-Por qué el SL está **6 veces** más lejos que el TP: con TP y SL iguales, el SL (taker) se comería todo. Con un SL lejano, la mayoría de las vueltas cierran por TP o por tiempo, como maker.
+Por qué el SL está tan lejos: cada SL paga taker (0.06 %). Con un SL lejano y salida por tiempo a los 60 s, casi todas las vueltas cierran por TP o por tiempo, como maker. Estos valores salieron de probar 64 combinaciones de TP, SL y tiempo en BTC, ETH y SOL (elegidos en la 1a mitad de 7 días y confirmados en la 2a): bajan el costo pesimista de ~49 a ~42 USDT por 100k y duplican el volumen por hora frente a los anteriores (TP 0.05 %, SL 0.3 %, 120 s).
 
 ### Cuánto cuesta (backtest, 14 días de velas de 1m, BTC y ETH)
 
 | Supuesto | Costo por cada 100,000 USDT de volumen |
 |---|---|
 | Solo comisiones maker (piso) | 20 USDT |
-| Neutral (llenados al azar) | **25-36 USDT** |
-| Pesimista (siempre se llena el lado que pierde) | **47-55 USDT** |
+| Neutral (llenados al azar, valores anteriores) | **25-36 USDT** |
+| Pesimista (siempre se llena el lado que pierde) | **40-46 USDT** (antes 47-55) |
 
-Con 1,000 USDT por orden hace unos 100,000 de volumen en 2-3 horas. Para 100k, planea **gastar 25-55 USDT**.
+Con 100 USDT por orden hace ~170,000 de volumen al día; con 1,000 USDT por orden, 100,000 en ~1.5 horas. Para 100k, planea **gastar 25-45 USDT**. El costo por 100k no cambia con el tamaño de la orden: una orden más grande solo hace el volumen más rápido.
 
 ```bash
 python torneo/volumen.py --backtest --dias 7 --usdt 1000      # medir
@@ -190,6 +190,7 @@ Con 500 USDT, los meses de 2026 fueron: ene −4.1 %, feb +12.5 %, mar +4.9 %, a
 |---|---|---|
 | `--capital` | 200 | USDT que administra este bot. Lo demás de la cuenta queda para el bot de volumen |
 | `--excluir` | — | Pares que **no** toca. Pon aquí el par del bot de volumen |
+| `--solo-cripto` | — | No opera oro, plata, petróleo, acciones ni forex (excluye toda la lista RWA) |
 | `--apal` | 2 | Exposición: 2 = el portafolio "normal" ×2. Con 3, el resultado y la caída suben ~50 % |
 | `--perfil` | auto | `auto`, `chico`, `completo` o `manual` (respeta los parámetros de abajo tal cual) |
 | `--tend-n`, `--mom-n` | 75, 20 | Activos de tendencia y monedas por lado en momentum (perfil `manual`) |
@@ -206,6 +207,33 @@ python torneo/portafolio.py --capital 500 --excluir ETHUSDT --live --real
 ```
 
 El estado (qué posiciones son suyas) se guarda en `data/torneo/portafolio_{papel,real}.json`. Si apagas el bot, las posiciones siguen en Bitget, y al volver a correrlo las retoma. El backtest necesita los datos de `herramientas/descargar_datos.py` (4H de los activos de `universo_tendencia.txt` y 1D de todos).
+
+### Modo agresivo: cuenta de 50 USDT, solo cripto, 10x
+
+Para buscar un **% de ROI alto en una cuenta chica separada**, a cambio de mucho más riesgo. Solo tendencia (sin momentum), en las 20 criptos más líquidas, con `--apal 10` y apalancamiento 10x en cada par.
+
+```bash
+python torneo/portafolio.py --capital 50 --solo-cripto --perfil manual --tend-n 20 --apal 10 \
+  --peso-mom 0 --redondeo 0.75 --perdida-max 40 --ahora              # PAPEL
+python torneo/portafolio.py --capital 50 --solo-cripto --perfil manual --tend-n 20 --apal 10 \
+  --peso-mom 0 --redondeo 0.75 --perdida-max 40 --live --real        # REAL
+```
+
+Backtest con 50 USDT, solo cripto (40 monedas con 4H), mínimos reales, comisión taker, sin funding:
+
+| Variante | Todo (abr 2024 → hoy) | Caída máx. | 2026 | Caída 2026 | Peor ventana de 27 días | Exposición real |
+|---|---|---|---|---|---|---|
+| 20 monedas, apal 5 | +30 % | −9 % | +29 % | −9 % | −7 % | 0.5x |
+| 10 monedas, apal 5 | +67 % | −31 % | +41 % | −31 % | −23 % | 1.1x |
+| **20 monedas, apal 10** | **+189 %** | **−58 %** | **+124 %** | **−58 %** | **−33 %** | **2.2x** |
+| 10 monedas, apal 10 | +184 % | −73 % | +137 % | −73 % | −41 % | 2.7x |
+| 5 monedas, apal 10 | +259 % | −139 % (liquida) | +242 % | −91 % | −68 % | 3.5x |
+
+- `--apal 10` no significa 10x de exposición real: la señal se ajusta por volatilidad y muchas posiciones no llegan al mínimo, así que queda en ~2-3x. **10x de exposición real liquidaría la cuenta** con una caída de ~10 % de cripto, que pasa varias veces al año.
+- En 27 días terminó positivo solo la **mitad** de las veces. Es una apuesta de alta varianza: puede terminar en +50 % o en −30 %.
+- `--perdida-max 40` cierra todo y detiene el bot si pierde 40 % (el backtest no lo modela).
+- La tendencia en cripto va casi toda en la misma dirección (hoy: 7 cortos), así que no está diversificada.
+- Los parámetros se eligieron viendo el backtest completo: los resultados reales serán peores.
 
 ## Checklist para cada miembro
 
