@@ -31,6 +31,7 @@ Uso:
 import argparse
 import logging
 import os
+import signal
 import sys
 import time
 from dataclasses import dataclass
@@ -367,7 +368,15 @@ def correr_vivo(a, p):
              f"{C.SEP}volumen {bot.volumen:,.0f}{C.SEP}resultado {C.dinero(bot.pnl)} (aprox., con comisiones)")
 
 
+def _parar(*_):
+    raise KeyboardInterrupt
+
+
 def main():
+    # Ctrl+C (o TERM, que manda torneo/ambos.sh) siempre termina en el cierre ordenado,
+    # aunque el proceso haya heredado SIGINT ignorado por correr en segundo plano.
+    signal.signal(signal.SIGINT, _parar)
+    signal.signal(signal.SIGTERM, _parar)
     load_dotenv(os.path.join(RAIZ, ".env"))
     ap = argparse.ArgumentParser(description="Bot de volumen maker para el torneo de Bitget.")
     ap.add_argument("--symbol", default="ETHUSDT")

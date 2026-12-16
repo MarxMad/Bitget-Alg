@@ -43,6 +43,7 @@ import json
 import logging
 import math
 import os
+import signal
 import sys
 import time
 from dataclasses import asdict, dataclass
@@ -593,7 +594,15 @@ def correr_vivo(a, p):
                          f"{os.path.relpath(bot.ruta, RAIZ)}.")
 
 
+def _parar(*_):
+    raise KeyboardInterrupt
+
+
 def main():
+    # Ctrl+C (o TERM, que manda torneo/ambos.sh) siempre termina en el cierre ordenado,
+    # aunque el proceso haya heredado SIGINT ignorado por correr en segundo plano.
+    signal.signal(signal.SIGINT, _parar)
+    signal.signal(signal.SIGTERM, _parar)
     load_dotenv(os.path.join(RAIZ, ".env"))
     d = Params()
     ap = argparse.ArgumentParser(description="Bot de portafolio (tendencia + momentum) para el ROI del torneo de Bitget.")

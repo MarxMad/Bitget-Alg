@@ -27,6 +27,27 @@ Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese ord
 
 ## El plan: volumen y ROI al mismo tiempo
 
+**Los dos en una sola terminal** (`torneo/ambos.sh`). Cada línea sale marcada `[VOLUMEN]` o `[ROI]`, y Ctrl+C detiene los dos:
+
+```bash
+bash torneo/ambos.sh            # PAPEL: precios reales, órdenes simuladas
+bash torneo/ambos.sh --real     # REAL
+PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # cambiar valores
+```
+
+| Variable | Por defecto | Qué es |
+|---|---|---|
+| `PAR` | ETHUSDT | Par del bot de volumen. El de ROI no lo toca |
+| `USDT` | 500 | Tamaño de cada orden del bot de volumen |
+| `GASTO` | 140 | USDT que el bot de volumen puede perder antes de apagarse |
+| `META` | 400,000 | Volumen al que se apaga el de volumen |
+| `CAPITAL_ROI` | 50 | USDT del bot de ROI (modo agresivo: 20 criptos, `--apal 10`, solo cripto) |
+| `FRENO_ROI` | 40 | % de `CAPITAL_ROI` que, si se pierde, cierra todo y apaga el de ROI |
+
+Si uno de los dos se apaga (meta de volumen, freno), el otro sigue corriendo.
+
+O en dos terminales, a mano:
+
 ```bash
 # terminal 1 · volumen en ETH
 python torneo/volumen.py --symbol ETHUSDT --usdt 100 --live --real
