@@ -30,7 +30,8 @@ Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese ord
 **Los dos en una sola terminal** (`torneo/ambos.sh`). Cada línea sale marcada `[VOLUMEN]` o `[ROI]`, y Ctrl+C detiene los dos:
 
 ```bash
-bash torneo/ambos.sh            # PAPEL: precios reales, órdenes simuladas
+bash torneo/ambos.sh            # PAPEL: precios reales, órdenes simuladas en tu compu
+bash torneo/ambos.sh --demo     # DEMO: órdenes en el entorno demo de Bitget (dinero de prueba)
 bash torneo/ambos.sh --real     # REAL
 PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # cambiar valores
 ```
@@ -228,7 +229,7 @@ python torneo/portafolio.py --capital 500 --excluir ETHUSDT --ahora   # PAPEL: p
 python torneo/portafolio.py --capital 500 --excluir ETHUSDT --live --real
 ```
 
-El estado (qué posiciones son suyas) se guarda en `data/torneo/portafolio_{papel,real}.json`. Si apagas el bot, las posiciones siguen en Bitget, y al volver a correrlo las retoma. El backtest necesita los datos de `herramientas/descargar_datos.py` (4H de los activos de `universo_tendencia.txt` y 1D de todos).
+El estado (qué posiciones son suyas) se guarda en `data/torneo/portafolio_{papel,demo,real}.json` (uno por modo, para que demo y real no se mezclen). Si apagas el bot, las posiciones siguen en Bitget, y al volver a correrlo las retoma. El backtest necesita los datos de `herramientas/descargar_datos.py` (4H de los activos de `universo_tendencia.txt` y 1D de todos).
 
 ### Modo agresivo: cuenta de 50 USDT, solo cripto, 10x
 

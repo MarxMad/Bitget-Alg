@@ -316,7 +316,7 @@ class Portafolio:
         self.specs = load_specs(self.cli)
         self.rwa = set(lista(UNIVERSO_RWA))
         os.makedirs(ESTADO_DIR, exist_ok=True)
-        self.ruta = os.path.join(ESTADO_DIR, f"portafolio_{'real' if a.live else 'papel'}.json")
+        self.ruta = os.path.join(ESTADO_DIR, f"portafolio_{('demo' if is_demo() else 'real') if a.live else 'papel'}.json")
         self.e = self.cargar()
         self.apalancados = set()
 

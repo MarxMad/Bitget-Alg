@@ -9,8 +9,9 @@
 # (al volver a correrlo las retoma).
 #
 # Uso:
-#   bash torneo/ambos.sh            PAPEL (precios reales, órdenes simuladas)
-#   bash torneo/ambos.sh --real     REAL
+#   bash torneo/ambos.sh            PAPEL (precios reales, órdenes simuladas en tu compu)
+#   bash torneo/ambos.sh --demo     DEMO  (órdenes en el entorno demo de Bitget, dinero de prueba)
+#   bash torneo/ambos.sh --real     REAL  (dinero de verdad)
 #
 # Para cambiar valores, ponlos antes del comando:
 #   PAR=BTCUSDT USDT=300 CAPITAL_ROI=50 bash torneo/ambos.sh --real
@@ -27,12 +28,19 @@ CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
 FRENO_ROI=${FRENO_ROI:-40}     # % de CAPITAL_ROI que, si se pierde, cierra todo y apaga el de ROI
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
 
+# El modo lo decide el argumento, no el .env: así --real nunca cae en demo ni al revés.
 MODO=""
-[ "$1" = "--real" ] && MODO="--live --real"
+case "$1" in
+  --real) export BITGET_DEMO=0; MODO="--live --real" ;;
+  --demo) export BITGET_DEMO=1; MODO="--live" ;;
+  "")     ;;
+  *) echo "Uso: bash torneo/ambos.sh [--demo | --real]"; exit 1 ;;
+esac
 
 etiqueta() { trap '' INT; awk -v t="$1" '{ print t " " $0; fflush() }'; }
 
-echo "Modo: ${MODO:-PAPEL} · volumen en $PAR · ROI con $CAPITAL_ROI USDT · grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · Ctrl+C detiene todo"
+NOMBRE_MODO=PAPEL; [ "$1" = "--demo" ] && NOMBRE_MODO=DEMO; [ "$1" = "--real" ] && NOMBRE_MODO="REAL (dinero de verdad)"
+echo "Modo: $NOMBRE_MODO · volumen en $PAR · ROI con $CAPITAL_ROI USDT · grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · Ctrl+C detiene todo"
 
 "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
   --meta-volumen "$META" $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
