@@ -146,3 +146,24 @@ python torneo/roi.py --live --real --symbol SOLUSDT --riesgo 1   # otra moneda, 
 4. Correr cada bot en **papel** 10 minutos antes de usar `--live --real`.
 5. Fase 1 → volumen hasta 100k · Fase 2 → tarjeta de reinicio si el ROI es negativo · Fase 3 → bot de ROI.
 6. Nunca dos bots en el mismo par: comparten la posición de Bitget.
+
+## ¿Y estrategias de 1m, 5m o 15m para el ROI?
+
+Probadas el 16 dic 2026 con `herramientas/corto_plazo.py` y `herramientas/corto_tendencia.py`. Monedas: BTC, ETH, SOL y XRP. Datos: 90 días de velas de 1m y 365 días de velas de 15m.
+
+| Qué se probó | Resultado |
+|---|---|
+| 8 familias en 1m, 5m y 15m (cruce EMA, Donchian, RSI(2), Bollinger, VWAP, apertura de NY, momentum, vela gigante) | Varias tienen ventaja **antes** de comisiones (la reversión con Bollinger en 1m, sobre todo). Ninguna aguanta comisión taker en las 4 monedas y las 2 mitades. Con maker, la mejor fue la ruptura de la apertura de NY en 15m, y aun así perdió en BTC |
+| Entradas de 5m y 15m solo a favor de la tendencia de 4H, con TP y SL en ATR (252 combinaciones) | En los últimos 90 días, "tocar la EMA 20 de 15m" con TP 5 ATR y SL 3 ATR ganó en las 4 monedas |
+| **La misma regla en los 9 meses anteriores**, que no se usaron para elegirla | **BTC −46 %, ETH −75 %, XRP −55 %**, SOL +34 %. Era la racha de tendencia de los últimos 90 días, no una ventaja |
+| Selección estricta: elegir con los 9 meses viejos (166 combinaciones de 15m) y probar en los 3 recientes | **Ninguna** ganó en las 4 monedas durante la selección. Solo 5 ganaron en 3 de 4, y en la prueba se partieron a la mitad |
+
+**Conclusión:** en 1m, 5m y 15m la ventaja por operación es más chica que la comisión (0.04 % ida y vuelta con maker). Lo que parece ganador en un periodo se cae en el siguiente. En temporalidades cortas solo sirve el bot de volumen, que sabe que paga y paga lo mínimo. Para el ROI sigue siendo mejor el bot de 4H.
+
+Para reproducirlo:
+
+```bash
+python herramientas/descargar_datos.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT --interval 1m --days 90
+python herramientas/corto_plazo.py            # 8 familias × 1m/5m/15m, bruto / maker / taker
+python herramientas/corto_tendencia.py        # entradas cortas a favor de la tendencia de 4H
+```
