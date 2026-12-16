@@ -1,14 +1,15 @@
-# Torneo Copa LATAM de Bitget · los dos bots del equipo CriptoUNAM
+# Torneo Copa LATAM de Bitget · los bots del equipo CriptoUNAM
 
-Dos bots con trabajos distintos. Cada miembro del equipo los corre en **su propia cuenta**:
+Bots con trabajos distintos. Cada miembro del equipo los corre en **su propia cuenta**, **al mismo tiempo**: uno hace volumen y otro busca ROI.
 
-| | Bot 1 · Volumen (`volumen.py`) | Bot 2 · ROI (`roi.py`) |
-|---|---|---|
-| Para qué | Hacer volumen de futuros barato | Que el ROI termine en positivo |
-| Cuántas operaciones | Cientos al día | 2 a 4 al mes por moneda |
-| Cuánto dura cada una | Segundos o minutos | Días o semanas |
-| Gana dinero | **No.** Cuesta ~25-55 USDT por cada 100,000 de volumen | Esperado positivo a largo plazo; en 27 días es casi una moneda al aire |
-| Órdenes | Limit post-only (maker) | A mercado |
+| | Bot 1 · Volumen (`volumen.py`) | Bot 3 · Portafolio (`portafolio.py`) ⭐ | Bot 2 · ROI de 1 moneda (`roi.py`) |
+|---|---|---|---|
+| Para qué | Hacer volumen de futuros barato | ROI: tendencia + momentum en 30–75 activos (cripto, oro, acciones, forex) | ROI en una sola moneda |
+| Cuántas operaciones | Cientos al día | Un rebalanceo al día | 2 a 4 al mes |
+| Gana dinero | **No.** Cuesta ~25-55 USDT por cada 100,000 de volumen | 2026: +51 % con 500 USDT (caída máx −12 %), 70 % de los periodos de 27 días en positivo | En 27 días es casi una moneda al aire |
+| Órdenes | Limit post-only (maker) | A mercado | A mercado |
+
+**Lo recomendado: Bot 1 + Bot 3 juntos**, con `--excluir <par del bot 1>` en el Bot 3 para que nunca toquen la misma posición.
 
 > Nada de esto es asesoría financiera. Un backtest no garantiza el futuro. Arriesga solo lo que puedas perder.
 
@@ -24,7 +25,18 @@ Leído de la página del torneo el 16 dic 2026:
 
 Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese orden**.
 
-## El plan en 3 fases
+## El plan: volumen y ROI al mismo tiempo
+
+```bash
+# terminal 1 · volumen en ETH
+python torneo/volumen.py --symbol ETHUSDT --usdt 100 --live --real
+# terminal 2 · ROI en todo lo demás
+python torneo/portafolio.py --capital 500 --excluir ETHUSDT --live --real
+```
+
+El bot de volumen pierde un poco siempre (el costo del boleto); el portafolio busca ganar más que eso. Los dos comparten la cuenta, así que el ROI del torneo es la suma de ambos.
+
+### Alternativa: en 3 fases con la tarjeta de reinicio
 
 | Fase | Fechas | Qué corre | Meta |
 |---|---|---|---|
@@ -138,13 +150,70 @@ python torneo/roi.py --live --real --symbol SOLUSDT --riesgo 1   # otra moneda, 
 
 **Importante:** el SL lo vigila el bot. Si apagas la compu, nadie cuida la posición. Ponlo también en la app (Futuros → Posiciones → TP/SL) con el precio que imprime el bot, o corre el bot en un servidor 24/7 (`guias/08-varios-bots-y-servidor.md`).
 
+## Bot 3 · Portafolio de ROI (`portafolio.py`)
+
+### Cómo funciona
+
+Una vez al día, a las **16:05 UTC (10:05 CDMX)**, cuando cierra la vela diaria de Bitget:
+
+1. **Tendencia (mitad del riesgo).** Toma los activos más líquidos de `torneo/universo_tendencia.txt`: 40 cripto y 35 RWA (oro, plata, petróleo, cobre, acciones, índices y forex). Cada uno va **LARGO si la EMA 20 está arriba de la EMA 100 en 4H**, y CORTO si está abajo. El tamaño es por **volatilidad inversa**: el oro, que se mueve poco, lleva más nocional que una altcoin, así todos aportan el mismo riesgo.
+2. **Momentum (la otra mitad).** De las 100 monedas cripto con más volumen en los últimos 30 días, va **LARGO en las 20 que más subieron en 30 días y CORTO en las 20 que más cayeron**. Se recalcula cada 3 días.
+3. Calcula el nocional objetivo de cada activo y manda órdenes de mercado **solo por la diferencia**. Si la diferencia es menor al 30 % de la posición o al mínimo del contrato, no opera, para ahorrar comisiones.
+
+**No hay TP ni SL por operación.** Las salidas son las mismas señales: la tendencia se voltea o la moneda sale del top. Sí hay un **freno general**: si el portafolio pierde `--perdida-max` (15 %) del capital, cierra todo lo suyo y se detiene.
+
+### El capital importa: perfil automático
+
+Bitget pide un mínimo por orden: 5 USDT, y 0.01 XAU ≈ 40 USDT en oro. Con poco capital, muchas posiciones quedan bajo el mínimo. Con `--perfil auto` (el default):
+
+| Capital | Perfil | Qué corre |
+|---|---|---|
+| ≥ 500 USDT | `completo` | Tendencia en 75 activos + momentum 20 largos / 20 cortos |
+| < 500 USDT | `chico` | Solo tendencia en 30 activos. El momentum con pocas monedas por lado llegó a caídas de −60 % a −130 % en el backtest (liquidación) |
+
+### Backtest (2026, con mínimos reales de cada contrato, comisión taker, `--apal 2`)
+
+| Capital | Perfil | 2026 | Caída máx | Ventanas de 27 días en positivo | Peor ventana de 27 días |
+|---|---|---|---|---|---|
+| 200 | chico | +9.8 % | −4.7 % | 59 % | −2.6 % |
+| 200 | chico, `--apal 3` | +23.2 % | −13.2 % | 57 % | −6.9 % |
+| 500 | completo | **+51.0 %** | **−11.9 %** | **70 %** | −6.4 % |
+| 1000 | completo | +43.8 % | −11.0 % | 71 % | −7.8 % |
+
+Con 500 USDT, los meses de 2026 fueron: ene −4.1 %, feb +12.5 %, mar +4.9 %, abr +3.3 %, may +11.3 %, jun +9.3 %, jul −5.3 %, ago −2.4 %, sep +3.9 %, oct −5.7 %, nov +21.2 % y dic +2.7 %.
+
+**Límites:** los RWA solo tienen ~1 año de historia. El backtest no incluye el funding (los cortos de momentum pueden pagarlo) ni las monedas deslistadas. Genera poco volumen (~2–6k al mes): el volumen es trabajo del Bot 1.
+
+### Parámetros
+
+| Parámetro | Default | Qué hace |
+|---|---|---|
+| `--capital` | 200 | USDT que administra este bot. Lo demás de la cuenta queda para el bot de volumen |
+| `--excluir` | — | Pares que **no** toca. Pon aquí el par del bot de volumen |
+| `--apal` | 2 | Exposición: 2 = el portafolio "normal" ×2. Con 3, el resultado y la caída suben ~50 % |
+| `--perfil` | auto | `auto`, `chico`, `completo` o `manual` (respeta los parámetros de abajo tal cual) |
+| `--tend-n`, `--mom-n` | 75, 20 | Activos de tendencia y monedas por lado en momentum (perfil `manual`) |
+| `--perdida-max` | 15 | % del capital para cerrar todo y parar |
+| `--apal-simbolo` | 10 | Apalancamiento que se fija en cada par (solo define el margen; la exposición la decide `--apal`) |
+| `--ahora` | — | Rebalancea al arrancar sin esperar a las 16:05 UTC |
+| `--adoptar` | — | Administrar posiciones que ya estaban abiertas. Sin esto, el bot se niega a arrancar si encuentra posiciones ajenas |
+
+```bash
+python torneo/portafolio.py --backtest --capital 500             # backtest con tu capital
+python torneo/portafolio.py --backtest --comparar --capital 200  # chico vs completo, apal 2 vs 3
+python torneo/portafolio.py --capital 500 --excluir ETHUSDT --ahora   # PAPEL: precios reales, órdenes simuladas
+python torneo/portafolio.py --capital 500 --excluir ETHUSDT --live --real
+```
+
+El estado (qué posiciones son suyas) se guarda en `data/torneo/portafolio_{papel,real}.json`. Si apagas el bot, las posiciones siguen en Bitget, y al volver a correrlo las retoma. El backtest necesita los datos de `herramientas/descargar_datos.py` (4H de los activos de `universo_tendencia.txt` y 1D de todos).
+
 ## Checklist para cada miembro
 
 1. Unirse al equipo CriptoUNAM (código **8N38YYRS**) con ≥ 100 USDT en futuros.
 2. API key con permiso de **trading de futuros**, sin retiros (`guias/02-api-key-demo.md`).
 3. Futuros en **modo una dirección**.
 4. Correr cada bot en **papel** 10 minutos antes de usar `--live --real`.
-5. Fase 1 → volumen hasta 100k · Fase 2 → tarjeta de reinicio si el ROI es negativo · Fase 3 → bot de ROI.
+5. Correr `volumen.py` en un par y `portafolio.py --excluir <ese par>` al mismo tiempo.
 6. Nunca dos bots en el mismo par: comparten la posición de Bitget.
 
 ## ¿Y estrategias de 1m, 5m o 15m para el ROI?
