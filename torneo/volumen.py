@@ -253,7 +253,9 @@ class BotVolumen:
 
         # ¿se cerró la posición que teníamos? (llenó el TP o la salida por tiempo)
         if self.entrada and not lado:
-            motivo = "tp" if self.salida_px and abs(self.salida_px / self.entrada[2] - 1) * 100 >= self.p.tp * 0.99 else "tiempo"
+            # TP solo si la salida quedó a favor (antes usaba abs(): una salida por tiempo con pérdida salía como "TP")
+            l0 = self.entrada[0]
+            motivo = "tp" if self.salida_px and (self.salida_px / self.entrada[2] - 1) * l0 * 100 >= self.p.tp * 0.99 else "tiempo"
             self.registrar_cierre(self.salida_px or (bid + ask) / 2, motivo)
 
         if not lado:
