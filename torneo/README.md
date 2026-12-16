@@ -194,6 +194,7 @@ python herramientas/descargar_datos.py --symbols <lista> --interval 4H --days 73
 python herramientas/descargar_datos.py --symbols <todos> --interval 1D --days 1000
 python herramientas/estrategias_futuros.py tendencia   # cripto, rwa y todo junto
 python herramientas/estrategias_futuros.py momentum    # --universo 100
-python herramientas/estrategias_futuros.py funding     # requiere data/bitget/funding/*.csv
+python herramientas/descargar_funding.py simbolos.txt
+python herramientas/estrategias_futuros.py funding
 python herramientas/estrategias_futuros.py listados
 ```
