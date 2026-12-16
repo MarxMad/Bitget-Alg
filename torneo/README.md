@@ -167,3 +167,33 @@ python herramientas/descargar_datos.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT
 python herramientas/corto_plazo.py            # 8 familias × 1m/5m/15m, bruto / maker / taker
 python herramientas/corto_tendencia.py        # entradas cortas a favor de la tendencia de 4H
 ```
+
+## Estrategias de portafolio: cripto + oro, acciones y forex
+
+Probadas el 16 dic 2026 con `herramientas/estrategias_futuros.py`. Bitget tiene 923 perpetuos USDT-M. Unos 460 son "RWA" (oro XAU, plata XAG, petróleo CL, acciones como NVDA y QQQ, forex como EURUSD y USDJPY), pagan la misma comisión y **cuentan para el volumen del torneo**. Todas las pruebas cobran comisión taker (0.06 %) en cada cambio de posición.
+
+| Familia | Qué hace | Resultado | ¿Sirve? |
+|---|---|---|---|
+| **Tendencia multi-activo** | 75 activos (40 cripto + 35 RWA). Largo o corto según EMA 20 vs EMA 100 de 4H, con peso por volatilidad inversa y rebalanceo diario | 2026 (con 10–35 RWA vivos): **+31.6 %, Sharpe 1.63, caída máx −9 %, 10 de 12 meses positivos**. Las 4 combinaciones de EMA ganan; no depende de un parámetro afinado | ✅ |
+| **Momentum entre monedas** | Cada 3 días: largo en el 20 % que más subió en 30 días, corto en el 20 % que más cayó. Universo: las 100 con más volumen en los 30 días previos (sin mirar al futuro) | Sharpe 1.38 en la mitad de selección y **1.33 en la de prueba**. Casi todas las variantes de 14 y 30 días ganan en las dos mitades. Caídas de hasta −20 % | ✅ con cuidado |
+| Cobro de funding | Corto en los perpetuos con el funding más alto | El cobro es 5–8 % en 90 días, pero esas monedas suben y el precio se come todo. **Negativo fuera de muestra**, caídas de 30–40 % | ❌ |
+| Corto a listados nuevos | Corto el día 1 tras el listado, salir a los 14–30 días | +6–9 % medio por operación y gana 2 de cada 3, pero una sola puede duplicar el precio (−100 %), el SL destruye la ventaja, el funding en esos pares cuesta 7–32 % al mes y hay un listado nuevo cada mes o dos | ❌ para el torneo |
+
+**Combinando tendencia + momentum** (correlación 0.06, mismo riesgo cada una), 2026: **+26.6 % con Sharpe 1.89, caída máxima −4.5 %**, 9 de 12 meses positivos y 73 % de las ventanas de 27 días en positivo, con apalancamiento efectivo <1x. Con 3x el resultado y la caída se triplican aproximadamente.
+
+**Límites honestos:**
+
+- Los RWA casi no existían antes de mediados de 2025, así que la tendencia multi-activo solo tiene **un año** de prueba con diversificación real.
+- Faltan las monedas deslistadas (no hay datos públicos), y el momentum no descuenta funding.
+- **Ninguna estrategia genera volumen gratis.** Cada 100k de volumen cuestan al menos 20 USDT en comisión maker. Tendencia + momentum rotan ~0.15× el capital por día: con 200 USDT a 3x son ~2.7k de volumen al mes. Lo que sí puede hacer es **ganar para pagar** el bot de volumen: con ~6 % al mes esperado a 3x, se necesitan ~500 USDT en la estrategia por cada 100k de volumen al mes para que el balance no baje (en expectativa; un mes malo puede perder).
+
+Para reproducirlo:
+
+```bash
+python herramientas/descargar_datos.py --symbols <lista> --interval 4H --days 730
+python herramientas/descargar_datos.py --symbols <todos> --interval 1D --days 1000
+python herramientas/estrategias_futuros.py tendencia   # cripto, rwa y todo junto
+python herramientas/estrategias_futuros.py momentum    # --universo 100
+python herramientas/estrategias_futuros.py funding     # requiere data/bitget/funding/*.csv
+python herramientas/estrategias_futuros.py listados
+```
