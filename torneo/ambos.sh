@@ -69,10 +69,11 @@ mkdir -p logs data
 SELLO=$(date +%Y%m%d_%H%M%S)
 LOG="logs/ambos_${CLAVE}_${SELLO}.log"
 SESION="data/sesion_volumen_${CLAVE}_${SELLO}.json"   # gasto y volumen acumulados de esta corrida
+[ -t 1 ] && export FORCE_COLOR=1   # colores aunque la salida pase por las etiquetas y el log
 exec > >(trap '' INT; tee -a "$LOG") 2>&1
 command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 
-etiqueta() { trap '' INT; awk -v t="$1" '{ print t " " $0; fflush() }'; }
+etiqueta() { trap '' INT; awk -v t="$1" -v c="${FORCE_COLOR:+1}" '{ print (c ? "\033[1;36m" t "\033[0m" : t) " " $0; fflush() }'; }
 
 echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META) · ROI con $CAPITAL_ROI USDT" \
      "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
