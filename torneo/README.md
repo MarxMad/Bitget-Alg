@@ -32,18 +32,19 @@ Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese ord
 **Terminal 1 · ROI** (arráncala primero):
 
 ```bash
-cd ~/Documents/Bitget-Algoritmo-API && source .venv/bin/activate
+cd ~/Documents/Bitget-Algoritmo-API && git pull
+# 20 criptos, tendencia EMA 20/100 de 4H, rebalancea cada 4 h (CADA_ROI=24: una vez al día)
 FASE=roi CAPITAL_ROI=50 bash torneo/ambos.sh --real
 ```
 
 **Terminal 2 · volumen** (Cmd + N), una de las dos:
 
 ```bash
-cd ~/Documents/Bitget-Algoritmo-API && source .venv/bin/activate
-# A) más volumen por cada USDT gastado: BTC con filtro de flujo (~21 por cada 100k)
+cd ~/Documents/Bitget-Algoritmo-API && git pull
+# A) preciso: TP +0.15 %, espera 10 min, SL −0.5 % (+9 a +20 por cada 100k en 7 h de libro, ~20k por hora)
 FASE=volumen GASTO=140 META=100000000 bash torneo/ambos.sh --real
-# B) más volumen por hora: sin filtro (~30 por cada 100k, ~300k por hora)
-FASE=volumen FLUJO=0 TP=0.02 GASTO=140 META=100000000 bash torneo/ambos.sh --real
+# B) rápido: más volumen por hora, más costo (−20 a −27 por cada 100k, ~75k por hora)
+FASE=volumen TP=0.04 TIEMPO=60 SL=1 GASTO=140 META=100000000 bash torneo/ambos.sh --real
 ```
 
 El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
@@ -98,7 +99,10 @@ PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # ca
 | `FASE` | ambos | `volumen` o `roi` para correr solo uno (el plan por fases) |
 | `PAR` | BTCUSDT | Par del bot de volumen. El de ROI no lo toca |
 | `FLUJO` | 0.92 | Filtro de flujo del bot de volumen (0 = cotiza siempre los dos lados) |
-| `TP` | 0.04 | % donde pone la salida maker |
+| `TP` | 0.15 | % donde pone la salida maker |
+| `TIEMPO` | 600 | Segundos esperando el TP antes de salir al mejor precio |
+| `SL` | 0.5 | % en contra para salir a mercado |
+| `CADA_ROI` | 4 | Horas entre rebalanceos del ROI: 4, 8, 12 o 24 |
 | `USDT` | 1500 | Tamaño de cada orden del bot de volumen |
 | `GASTO` | 140 | USDT que el bot de volumen puede perder en toda la corrida (se suma entre reinicios) |
 | `META` | 400,000 | Volumen al que se apaga el de volumen |
