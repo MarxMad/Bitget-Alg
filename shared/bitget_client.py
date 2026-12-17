@@ -289,7 +289,7 @@ class BitgetClient:
         body = {"category": self.category}
         if symbol:
             body["symbol"] = symbol
-        return self._post("/api/v3/trade/cancel-all-orders", body)
+        return self._post("/api/v3/trade/cancel-symbol-order", body)
 
     def get_pending_orders(self, symbol: Optional[str] = None) -> dict:
         """Open/unfilled orders."""
