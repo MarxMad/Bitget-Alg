@@ -402,9 +402,13 @@ class Portafolio:
 
     def toca(self):
         ahora = pd.Timestamp.now(tz="UTC")
-        slot = ahora.normalize() + pd.Timedelta(hours=HORA_UTC)
-        if ahora < slot + pd.Timedelta(minutes=5):
-            slot -= pd.Timedelta(days=1)
+        h = self.a.cada_horas
+        if h >= 24:
+            slot = ahora.normalize() + pd.Timedelta(hours=HORA_UTC)
+            if ahora < slot + pd.Timedelta(minutes=5):
+                slot -= pd.Timedelta(days=1)
+        else:   # al cierre de cada vela de h horas (las de 4H cierran a las 0, 4, 8… UTC), 5 min después
+            slot = (ahora - pd.Timedelta(minutes=5)).floor(f"{h}h")
         return slot, self.e["ultimo"] != str(slot)
 
     def objetivo(self, slot, px):
@@ -575,7 +579,8 @@ def correr_vivo(a, p):
         ("Tendencia", f"{p.tend_n} activos más líquidos · EMA {p.rapida}/{p.lenta} 4H"),
         ("Momentum", f"{p.mom_n} largos + {p.mom_n} cortos · {p.mom_dias} días · cada {p.mom_cada} días"
                      if p.peso_mom else C.gris(f"apagado (necesita ≥ {CAPITAL_COMPLETO} USDT para diversificar)")),
-        ("Rebalanceo", f"diario a las {HORA_UTC}:05 UTC (10:05 CDMX)"),
+        ("Rebalanceo", f"diario a las {HORA_UTC}:05 UTC (10:05 CDMX)" if a.cada_horas >= 24
+                       else f"cada {a.cada_horas} h, 5 min después de cerrar la vela (UTC)"),
         ("Freno", f"cierra todo si pierde {a.perdida_max} % del capital"),
         ("No toca", (", ".join(a.excluir_usuario) or "—") + (" + oro, plata, petróleo, acciones y forex" if a.solo_cripto else "")
          if a.excluir else C.amarillo("nada excluido: ¿y el par del bot de volumen?")),
@@ -591,7 +596,7 @@ def correr_vivo(a, p):
                 else:
                     eq = bot.vigilar()
                     log.info(C.gris(f"equity {eq:,.2f} USDT · {len(bot.e['qty'])} posiciones · "
-                                    f"siguiente rebalanceo {slot + pd.Timedelta(days=1):%d-%m %H:%M} UTC"))
+                                    f"siguiente rebalanceo {slot + pd.Timedelta(hours=min(a.cada_horas, 24)):%d-%m %H:%M} UTC"))
             except BitgetError as e:
                 log.error(f"Bitget respondió {e}")
             except (OSError, ValueError, KeyError, IndexError) as e:
@@ -635,6 +640,8 @@ def main():
     ap.add_argument("--apal-simbolo", type=int, default=10, help="apalancamiento que se fija en cada par (margen)")
     ap.add_argument("--perdida-max", type=float, default=15, help="%% del capital para cerrar todo y parar")
     ap.add_argument("--cada", type=float, default=300, help="segundos entre revisiones")
+    ap.add_argument("--cada-horas", type=int, default=24, choices=[4, 8, 12, 24],
+                    help="cada cuántas horas rebalancea (24 = diario a las 16:05 UTC)")
     ap.add_argument("--ahora", action="store_true", help="rebalancea al arrancar sin esperar a las 16:05 UTC")
     ap.add_argument("--adoptar", action="store_true", help="administrar posiciones que ya estaban abiertas")
     ap.add_argument("--live", action="store_true")

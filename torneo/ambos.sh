@@ -31,11 +31,14 @@ PY=${PY:-.venv/bin/python}; [ -x "$PY" ] || PY=python3
 PAR=${PAR:-BTCUSDT}            # par del bot de volumen (el de ROI no lo toca)
 USDT=${USDT:-1500}             # tamaño de cada orden del bot de volumen (nocional)
 FLUJO=${FLUJO:-0.92}           # filtro de flujo: solo entra del lado de las compras/ventas a mercado (0 = apagado)
-TP=${TP:-0.04}                 # % de ganancia donde pone la salida maker
+TP=${TP:-0.15}                 # % de ganancia donde pone la salida maker (antes 0.04: más vueltas, más pérdida)
+TIEMPO=${TIEMPO:-600}          # segundos esperando el TP antes de salir al mejor precio (antes 60)
+SL=${SL:-0.5}                  # % en contra para salir a mercado (antes 1.0)
 GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda la corrida
 META=${META:-400000}           # volumen al que se apaga solo
 CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
 FRENO_ROI=${FRENO_ROI:-40}     # % de CAPITAL_ROI que, si se pierde, cierra todo y apaga el de ROI
+CADA_ROI=${CADA_ROI:-4}        # horas entre rebalanceos del ROI: 4, 8, 12 o 24 (24 = una vez al día)
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
 MAX_REINICIOS=${MAX_REINICIOS:-10}
 FASE=${FASE:-ambos}            # ambos | volumen | roi
@@ -80,13 +83,13 @@ echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, 
 
 arrancar_vol() {
   "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
-    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
+    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
   VOL=$!
 }
 arrancar_roi() {
   "$PY" -u torneo/portafolio.py --capital "$CAPITAL_ROI" --excluir "$PAR" --solo-cripto \
     --perfil manual --tend-n 20 --apal 10 --peso-mom 0 --redondeo 0.75 \
-    --perdida-max "$FRENO_ROI" --ahora $MODO > >(etiqueta "[ROI]    ") 2>&1 &
+    --perdida-max "$FRENO_ROI" --cada-horas "$CADA_ROI" --ahora $MODO > >(etiqueta "[ROI]    ") 2>&1 &
   ROI=$!
 }
 arrancar_lib() {
