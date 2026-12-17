@@ -257,6 +257,42 @@ class BotVolumen:
         self.volumen = 0.0
         self.pnl = 0.0
         self.vueltas = dict(tp=0, sl=0, tiempo=0)
+        self.t_linea = 0.0            # última línea de estado impresa (se imprime cada --cada-linea s o si cambia algo)
+        self.ultimo_que = None
+        self.t_resumen = 0.0           # 0: el primer resumen sale al arrancar
+        self.eq0 = None               # balance de la cuenta al arrancar (solo en vivo)
+        self.hist = []                # balance de la cuenta en cada resumen, para la mini gráfica
+
+    def linea(self, que, texto):
+        """Imprime el estado si cambió o si ya pasaron --cada-linea segundos (sin repetir la misma línea cada 2 s)."""
+        ahora = time.time()
+        if que != self.ultimo_que or ahora - self.t_linea >= self.a.cada_linea:
+            log.info(texto)
+            self.t_linea, self.ultimo_que = ahora, que
+
+    def resumen(self, cli=None, forzar=False):
+        """📊 cada 5 min: balance de la cuenta, avance a la meta, gasto y salidas."""
+        if not forzar and time.time() - self.t_resumen < 300:
+            return
+        self.t_resumen = time.time()
+        cuenta = ""
+        if cli is not None:
+            try:
+                eq = float((cli.get_account().get("data") or {}).get("accountEquity") or 0)
+                if eq:
+                    self.eq0 = self.eq0 or eq
+                    self.hist.append(eq)
+                    cuenta = (f"cuenta {C.negritas(f'{eq:,.2f}')} USDT ({C.dinero(eq - self.eq0)} desde el arranque) "
+                              f"{C.chispas(self.hist)}{C.SEP}")
+            except Exception:
+                pass
+        v = self.vueltas
+        log.info(C.fondo_cian(" 📊 VOLUMEN ") + " " + cuenta
+                 + f"volumen {self.volumen:,.0f} {C.barra(self.volumen / self.a.meta_volumen, 10)} "
+                 + C.gris(f"{self.volumen / self.a.meta_volumen:.1%} de la meta") + C.SEP
+                 + f"sesión {C.dinero(self.pnl)} · gasto {C.barra(-min(self.pnl, 0) / self.a.perdida_max, 8, C.rojo)} "
+                 + C.gris(f"{max(-self.pnl, 0.0) + 0.0:.1f}/{self.a.perdida_max:g}") + C.SEP
+                 + C.verde(f"TP {v['tp']}") + " · " + C.rojo(f"SL {v['sl']}") + " · " + C.amarillo(f"tiempo {v['tiempo']}"))
 
     def registrar_cierre(self, px, motivo):
         lado, qty, entrada, _ = self.entrada
@@ -302,9 +338,12 @@ class BotVolumen:
             que = {(1, -1): f"compra {C.px(self.citas[0])} · venta {C.px(self.citas[1])}",
                    (1,): f"solo compra {C.px(self.citas[0])}", (-1,): f"solo venta {C.px(self.citas[1])}",
                    (): "sin órdenes: el flujo no da señal"}[lados]
-            log.info(f"{C.negritas(self.a.symbol)} {C.cian(C.px(bid))} / {C.cian(C.px(ask))}{C.SEP}"
-                     + (f"flujo {f:+.2f}{C.SEP}" if f is not None else "")
-                     + f"esperando llenado: {que}{C.SEP}volumen {self.volumen:,.0f}{C.SEP}sesión {C.dinero(self.pnl)}")
+            fl = ""
+            if f is not None:
+                fl = (C.verde if f >= self.p.flujo else C.rojo if f <= -self.p.flujo else C.gris)(f"flujo {f:+.2f}") + C.SEP
+            icono = C.amarillo("◌ esperando señal") if not lados else C.cian("◎ orden puesta")
+            self.linea(("espera", lados), f"{C.negritas(self.a.symbol)} {C.cian(C.px(bid))} / {C.cian(C.px(ask))}{C.SEP}"
+                       + fl + f"{icono}: {que}{C.SEP}volumen {self.volumen:,.0f}{C.SEP}sesión {C.dinero(self.pnl)}")
             return
 
         # hay posición
@@ -329,9 +368,14 @@ class BotVolumen:
                 self.ej.cancelar_todo()
                 self.salida_px = nuevo
                 self.ej.poner(-lado, nuevo, format(qty, "f").rstrip("0").rstrip("."), reduce=True)
-        log.info(f"{C.negritas(self.a.symbol)} {C.cian(C.px(bid))} / {C.cian(C.px(ask))}{C.SEP}"
-                 f"{'largo' if lado > 0 else 'corto'} desde {C.px(entrada)} ({movimiento:+.3f}%){C.SEP}"
-                 f"salida en {C.px(self.salida_px)}{C.SEP}{int(time.time() - t0)}s")
+        abierto = movimiento / 100 * qty * entrada
+        en_salida = time.time() - t0 >= self.p.tiempo
+        self.linea(("pos", en_salida), f"{C.negritas(self.a.symbol)} {C.cian(C.px(precio))}{C.SEP}"
+                   f"{C.senal(lado)} desde {C.px(entrada)}{C.SEP}"
+                   f"{C.recorrido_sl_tp(movimiento, self.p.sl, self.p.tp)}{C.SEP}"
+                   f"{(C.verde if movimiento > 0 else C.rojo if movimiento < 0 else C.gris)(f'{movimiento:+.3f}%')} "
+                   f"{C.dinero(abierto)}{C.SEP}"
+                   + (C.amarillo(f"saliendo en {C.px(self.salida_px)}") if en_salida else C.reloj(time.time() - t0, self.p.tiempo)))
 
 
 def correr_vivo(a, p):
@@ -403,6 +447,7 @@ def correr_vivo(a, p):
             except Exception as e:  # cualquier otra cosa: se registra y el bot sigue
                 log.exception(f"Error inesperado: {type(e).__name__}: {e}")
             guardar_sesion()
+            bot.resumen(getattr(ej, "cli", None))
             if bot.pnl <= -a.perdida_max:
                 log.warning(C.evento("🛑 ALTO", f"pérdida de la sesión {bot.pnl:.2f} USDT", C.fondo_rojo))
                 frenado = True
@@ -452,6 +497,7 @@ def main():
     ap.add_argument("--perdida-max", type=float, default=10, help="USDT de pérdida que detienen la sesión")
     ap.add_argument("--meta-volumen", type=float, default=100_000, help="USDT de volumen para detenerse")
     ap.add_argument("--cada", type=float, default=2, help="segundos entre ciclos")
+    ap.add_argument("--cada-linea", type=float, default=10, help="segundos entre líneas de estado si nada cambia")
     ap.add_argument("--live", action="store_true", help="manda órdenes a Bitget")
     ap.add_argument("--real", action="store_true", help="confirma que es tu cuenta real")
     ap.add_argument("--dejar-abierta", action="store_true", help="no cerrar la posición al salir")

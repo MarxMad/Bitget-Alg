@@ -489,13 +489,23 @@ class Portafolio:
         return q
 
     def registrar(self, s, q, pr):
-        self.e["qty"][s] = self.e["qty"].get(s, 0.0) + q
-        if abs(self.e["qty"][s]) < 1e-12:
+        prev = self.e["qty"].get(s, 0.0)
+        self.e["qty"][s] = prev + q
+        nueva = self.e["qty"][s]
+        ent = self.e.setdefault("entrada", {})     # precio promedio de entrada, para el P&L de cada posición
+        if abs(nueva) < 1e-12:
             del self.e["qty"][s]
+            ent.pop(s, None)
+        elif not prev or (prev > 0) != (nueva > 0):
+            ent[s] = pr
+        elif abs(nueva) > abs(prev):
+            ent[s] = (ent.get(s, pr) * abs(prev) + pr * abs(q)) / abs(nueva)
         self.e["caja"] -= q * pr + abs(q * pr) * TAKER
         self.e["volumen"] += abs(q * pr)
 
     def rebalancear(self, slot):
+        if self.real:
+            self.conciliar()      # antes de calcular: si cerraste algo a mano en Bitget, el bot lo reabre ya
         px = self.precios()
         pesos = self.objetivo(slot, px)
         actual = {s: q * px[s][0] for s, q in self.e["qty"].items() if s in px}
@@ -519,6 +529,7 @@ class Portafolio:
         eq = self.equity(px)
         log.info(f"Portafolio{C.SEP}equity {eq:,.2f} USDT ({C.dinero(eq - self.e['capital'])}){C.SEP}"
                  f"volumen acumulado {self.e['volumen']:,.0f}")
+        self.tabla(px)
 
     def conciliar(self):
         """Si Bitget dice otra cantidad (orden parcial o rechazada), manda Bitget."""
@@ -534,6 +545,7 @@ class Portafolio:
                     self.e["qty"][s] = q_b
                 else:
                     self.e["qty"].pop(s, None)
+                    self.e.get("entrada", {}).pop(s, None)
 
     def cerrar_todo(self, motivo):
         px = self.precios()
@@ -543,6 +555,22 @@ class Portafolio:
                 self.cli.close_positions(s)
             self.registrar(s, -self.e["qty"][s], px[s][0])
         self.guardar()
+
+    def tabla(self, px):
+        """Cada posición con su lado, tamaño, entrada, precio y resultado, en colores."""
+        ent = self.e.get("entrada", {})
+        filas = []
+        for s, q in sorted(self.e["qty"].items(), key=lambda x: -abs(x[1] * px.get(x[0], (0, 0))[0])):
+            p = px.get(s, (0, 0))[0]
+            e = ent.get(s, p)
+            pnl = (p - e) * q + 0.0
+            pct = (p / e - 1) * 100 * (1 if q > 0 else -1) + 0.0 if e else 0.0
+            filas.append(f"   {C.negritas(s[:-4].ljust(9))} {C.senal(1 if q > 0 else -1)}  {abs(q * p):>7,.2f} USDT"
+                         f"  {C.gris(C.px(e))} → {C.px(p)}  "
+                         f"{(C.verde if pct > 0 else C.rojo if pct < 0 else C.gris)(f'{pct:+6.2f}%')}  {C.dinero(pnl)}")
+        if filas:
+            log.info(C.magenta("   posiciones del ROI") + C.gris("  (moneda · lado · tamaño · entrada → ahora · resultado)")
+                     + "\n" + "\n".join(filas))
 
     def vigilar(self):
         px = self.precios()
@@ -586,6 +614,7 @@ def correr_vivo(a, p):
          if a.excluir else C.amarillo("nada excluido: ¿y el par del bot de volumen?")),
         ("Estado", os.path.relpath(bot.ruta, RAIZ)),
     ]), flush=True)
+    hist, vueltas = [], 0          # balance en cada revisión (mini gráfica) y contador para la tabla
     try:
         while True:
             try:
@@ -595,8 +624,16 @@ def correr_vivo(a, p):
                     bot.rebalancear(slot)
                 else:
                     eq = bot.vigilar()
-                    log.info(C.gris(f"equity {eq:,.2f} USDT · {len(bot.e['qty'])} posiciones · "
-                                    f"siguiente rebalanceo {slot + pd.Timedelta(hours=min(a.cada_horas, 24)):%d-%m %H:%M} UTC"))
+                    hist.append(eq)
+                    largos = sum(1 for q in bot.e["qty"].values() if q > 0)
+                    cortos = len(bot.e["qty"]) - largos
+                    log.info(C.fondo_cian(" 📈 ROI ") + f" balance {C.negritas(f'{eq:,.2f}')} USDT "
+                             f"({C.dinero(eq - bot.e['capital'])}, {(eq / bot.e['capital'] - 1) * 100:+.2f} %) {C.chispas(hist)}{C.SEP}"
+                             f"{C.verde(f'▲ {largos}')} · {C.rojo(f'▼ {cortos}')}{C.SEP}"
+                             + C.gris(f"siguiente rebalanceo {slot + pd.Timedelta(hours=min(a.cada_horas, 24)):%d-%m %H:%M} UTC"))
+                    vueltas += 1
+                    if vueltas % 6 == 0:        # la tabla completa cada ~30 min
+                        bot.tabla(bot.precios())
             except BitgetError as e:
                 log.error(f"Bitget respondió {e}")
             except (OSError, ValueError, KeyError, IndexError) as e:

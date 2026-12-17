@@ -133,7 +133,7 @@ class BitgetClient:
         }
 
     def _request(self, method: str, path: str, params: Optional[Dict] = None,
-                 body: Optional[Dict] = None, signed: bool = True) -> dict:
+                 body: Optional[Dict] = None, signed: bool = True, quiet: tuple = ()) -> dict:
         params = params or {}
         # Bitget signs the path WITH the query string appended, so it must be
         # built once and reused verbatim for both the signature and the URL.
@@ -162,7 +162,7 @@ class BitgetClient:
             except ValueError:
                 resp.raise_for_status()
                 raise
-            if data.get("code") not in ("00000", None):
+            if data.get("code") not in ("00000", None, *quiet):
                 logger.warning(f"{method} {path} -> code={data.get('code')} msg={data.get('msg')}")
             return data
         except requests.RequestException as e:
@@ -172,8 +172,8 @@ class BitgetClient:
     def _get(self, path: str, params: Optional[Dict] = None, signed: bool = True) -> dict:
         return self._request("GET", path, params=params, signed=signed)
 
-    def _post(self, path: str, body: Optional[Dict] = None) -> dict:
-        return self._request("POST", path, body=body, signed=True)
+    def _post(self, path: str, body: Optional[Dict] = None, quiet: tuple = ()) -> dict:
+        return self._request("POST", path, body=body, signed=True, quiet=quiet)
 
     # ─── Public Market Endpoints ──────────────────────────────────────────────
 
@@ -289,7 +289,8 @@ class BitgetClient:
         body = {"category": self.category}
         if symbol:
             body["symbol"] = symbol
-        return self._post("/api/v3/trade/cancel-symbol-order", body)
+        # 25204 "Order does not exist": no había nada que cancelar, no es un error.
+        return self._post("/api/v3/trade/cancel-symbol-order", body, quiet=("25204",))
 
     def get_pending_orders(self, symbol: Optional[str] = None) -> dict:
         """Open/unfilled orders."""

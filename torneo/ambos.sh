@@ -76,24 +76,25 @@ SESION="data/sesion_volumen_${CLAVE}_${SELLO}.json"   # gasto y volumen acumulad
 exec > >(trap '' INT; tee -a "$LOG") 2>&1
 command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 
-etiqueta() { trap '' INT; awk -v t="$1" -v c="${FORCE_COLOR:+1}" '{ print (c ? "\033[1;36m" t "\033[0m" : t) " " $0; fflush() }'; }
+# etiqueta con el color de cada estrategia: ROI morado, VOLUMEN cian, LIBRO gris
+etiqueta() { trap '' INT; awk -v t="$1" -v k="${2:-1;36}" -v c="${FORCE_COLOR:+1}" '{ print (c ? "\033[" k "m" t "\033[0m" : t) " " $0; fflush() }'; }
 
 echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META) · ROI con $CAPITAL_ROI USDT" \
      "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
 
 arrancar_vol() {
   "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
-    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
+    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]" "1;36") 2>&1 &
   VOL=$!
 }
 arrancar_roi() {
   "$PY" -u torneo/portafolio.py --capital "$CAPITAL_ROI" --excluir "$PAR" --solo-cripto \
     --perfil manual --tend-n 20 --apal 10 --peso-mom 0 --redondeo 0.75 \
-    --perdida-max "$FRENO_ROI" --cada-horas "$CADA_ROI" --ahora $MODO > >(etiqueta "[ROI]    ") 2>&1 &
+    --perdida-max "$FRENO_ROI" --cada-horas "$CADA_ROI" --ahora $MODO > >(etiqueta "[ROI]    " "1;35") 2>&1 &
   ROI=$!
 }
 arrancar_lib() {
-  "$PY" -u herramientas/grabar_libro.py --symbols "$PAR" > >(etiqueta "[LIBRO]  ") 2>&1 &
+  "$PY" -u herramientas/grabar_libro.py --symbols "$PAR" > >(etiqueta "[LIBRO]  " "90") 2>&1 &
   LIB=$!
 }
 
