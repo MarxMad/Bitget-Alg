@@ -33,7 +33,7 @@ Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese ord
 
 ```bash
 cd ~/Documents/Bitget-Algoritmo-API && git pull
-# 20 criptos, tendencia EMA 20/100 de 4H, rebalancea cada 4 h (CADA_ROI=24: una vez al día)
+# 20 criptos, tendencia EMA 20/100 de 4H, posiciones por 10 × capital, SL −4 % y TP +15 % por posición, rebalancea cada hora
 FASE=roi CAPITAL_ROI=50 bash torneo/ambos.sh --real
 ```
 
@@ -102,7 +102,10 @@ PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # ca
 | `TP` | 0.04 | % donde pone la salida maker |
 | `TIEMPO` | 600 | Segundos esperando el TP antes de salir al mejor precio |
 | `SL` | 0.5 | % en contra para salir a mercado |
-| `CADA_ROI` | 4 | Horas entre rebalanceos del ROI: 4, 8, 12 o 24 |
+| `CADA_ROI` | 1 | Horas entre rebalanceos del ROI: 1, 2, 4, 8, 12 o 24 |
+| `EXPO_ROI` | 10 | Exposición total: las posiciones suman `EXPO_ROI` × `CAPITAL_ROI` (500 USDT con 50) |
+| `SL_ROI` | 4 | % en contra desde la entrada que cierra cada posición (0 = sin SL) |
+| `TP_ROI` | 15 | % a favor desde la entrada que cierra cada posición (0 = sin TP) |
 | `USDT` | 1500 | Tamaño de cada orden del bot de volumen |
 | `GASTO` | 140 | USDT que el bot de volumen puede perder en toda la corrida (se suma entre reinicios) |
 | `META` | 400,000 | Volumen al que se apaga el de volumen |
@@ -326,7 +329,20 @@ Backtest con 50 USDT, solo cripto (40 monedas con 4H), mínimos reales, comisió
 | 10 monedas, apal 10 | +184 % | −73 % | +137 % | −73 % | −41 % | 2.7x |
 | 5 monedas, apal 10 | +259 % | −139 % (liquida) | +242 % | −91 % | −68 % | 3.5x |
 
-- `--apal 10` no significa 10x de exposición real: la señal se ajusta por volatilidad y muchas posiciones no llegan al mínimo, así que queda en ~2-3x. **10x de exposición real liquidaría la cuenta** con una caída de ~10 % de cripto, que pasa varias veces al año.
+- `--apal 10` no significa 10x de exposición real: con 50 USDT, 12 de las 20 posiciones quedaban bajo el mínimo de Bitget y el bot abría ~8 posiciones por ~45 USDT (~0.9x). `--bruto 10` (`EXPO_ROI`) reparte exactamente 10 × capital entre las 20.
+- **SL/TP por posición** (`--sl-pos`, `--tp-pos`): se revisan cada 2 min contra el precio de entrada; al tocarse se cierra a mercado y esa moneda no se reabre en el mismo lado hasta que su tendencia cambie.
+- Backtest 18 ene – 17 dic 2026, velas de 1H, 20 criptos, 50 USDT, rebalanceo cada hora, ventanas de 28 días:
+
+  | Exposición | SL / TP | Mediana 28 d | Peor 28 d | Ventanas positivas | Ventanas que tocan el freno −40 % |
+  |---|---|---|---|---|---|
+  | 3x | sin | +4.3 % | −35 % | 53 % | 0 % |
+  | 5x | SL 8 % | +9.4 % | −46 % | 52 % | 4 % |
+  | 10x | sin | +7.4 % | −58 % | 54 % | 20 % |
+  | **10x** | **SL 4 % · TP 15 %** | −2.3 % | −46 % | 46 % | **7 %** |
+  | 10x | SL 8 % | +11.0 % | −60 % | 53 % | 30 % |
+  | 10x | TP 6 % (cualquier SL) | −10 a −45 % | −90 % | 44-52 % | 39-56 % |
+
+  Un TP corto destruye la estrategia: la tendencia gana con pocas monedas que se mueven mucho, y el TP las corta. Ningún SL/TP subió el porcentaje de meses ganadores por encima de ~54 %; a 10x, SL 4 % / TP 15 % es el que menos veces activa el freno. Rebalancear cada 1 h o cada 4 h dio casi lo mismo (la señal es de 4H). Backtest ≠ futuro.
 - En 27 días terminó positivo solo la **mitad** de las veces. Es una apuesta de alta varianza: puede terminar en +50 % o en −30 %.
 - `--perdida-max 40` cierra todo y detiene el bot si pierde 40 % (el backtest no lo modela).
 - La tendencia en cripto va casi toda en la misma dirección (hoy: 7 cortos), así que no está diversificada.

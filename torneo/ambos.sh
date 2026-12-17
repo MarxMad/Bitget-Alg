@@ -38,7 +38,10 @@ GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda
 META=${META:-400000}           # volumen al que se apaga solo
 CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
 FRENO_ROI=${FRENO_ROI:-40}     # % de CAPITAL_ROI que, si se pierde, cierra todo y apaga el de ROI
-CADA_ROI=${CADA_ROI:-4}        # horas entre rebalanceos del ROI: 4, 8, 12 o 24 (24 = una vez al día)
+CADA_ROI=${CADA_ROI:-1}        # horas entre rebalanceos del ROI: 1, 2, 4, 8, 12 o 24
+EXPO_ROI=${EXPO_ROI:-10}       # exposición total del ROI: 10 = posiciones por 10 × CAPITAL_ROI (500 USDT con 50)
+SL_ROI=${SL_ROI:-4}            # % en contra que cierra cada posición del ROI (0 = sin SL)
+TP_ROI=${TP_ROI:-15}           # % a favor que cierra cada posición del ROI (0 = sin TP)
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
 MAX_REINICIOS=${MAX_REINICIOS:-10}
 FASE=${FASE:-ambos}            # ambos | volumen | roi
@@ -63,7 +66,7 @@ if [ -n "$MODO" ]; then
   [ -f .env ] || falla "No existe .env con tus llaves de Bitget (cópialo de .env.example)."
 fi
 if [ "$CLAVE" = real ] && [ -t 0 ]; then
-  echo "⚠  Vas a operar con DINERO DE VERDAD: volumen hasta $GASTO USDT de gasto, ROI con $CAPITAL_ROI USDT a 10x."
+  echo "⚠  Vas a operar con DINERO DE VERDAD: volumen hasta $GASTO USDT de gasto, ROI con $CAPITAL_ROI USDT y posiciones por $(( CAPITAL_ROI * EXPO_ROI )) USDT (×$EXPO_ROI), freno −$FRENO_ROI %."
   printf "   Escribe REAL para continuar: "; read -r ok
   [ "$ok" = "REAL" ] || falla "Cancelado."
 fi
@@ -79,7 +82,7 @@ command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 # etiqueta con el color de cada estrategia: ROI morado, VOLUMEN cian, LIBRO gris
 etiqueta() { trap '' INT; awk -v t="$1" -v k="${2:-1;36}" -v c="${FORCE_COLOR:+1}" '{ print (c ? "\033[" k "m" t "\033[0m" : t) " " $0; fflush() }'; }
 
-echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META, costo esperado ~$(( META * 17 / 100000 )) USDT) · ROI con $CAPITAL_ROI USDT" \
+echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META, costo esperado ~$(( META * 17 / 100000 )) USDT) · ROI con $CAPITAL_ROI USDT ×$EXPO_ROI (SL $SL_ROI % · TP $TP_ROI %) cada $CADA_ROI h" \
      "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
 
 arrancar_vol() {
@@ -90,6 +93,7 @@ arrancar_vol() {
 arrancar_roi() {
   "$PY" -u torneo/portafolio.py --capital "$CAPITAL_ROI" --excluir "$PAR" --solo-cripto \
     --perfil manual --tend-n 20 --apal 10 --peso-mom 0 --redondeo 0.75 \
+    --bruto "$EXPO_ROI" --sl-pos "$SL_ROI" --tp-pos "$TP_ROI" --cada 120 \
     --perdida-max "$FRENO_ROI" --cada-horas "$CADA_ROI" --ahora $MODO > >(etiqueta "[ROI]    " "1;35") 2>&1 &
   ROI=$!
 }

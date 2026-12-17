@@ -94,6 +94,11 @@ class Params:
     histeresis: float = 0.30   # no reajusta si la diferencia es < 30 % de la posición
     redondeo: float = 0.5      # si el objetivo es menor al mínimo del contrato: lo sube al mínimo
                                # cuando llega a esta fracción del mínimo (1.0 = nunca lo infla)
+    bruto: float = 0.0         # >0: exposición TOTAL objetivo (10 = suma de posiciones = 10 × capital),
+                               # repartida por volatilidad inversa. 0 = fórmula anterior (~1-2x real)
+    sl_pos: float = 0.0        # % en contra desde la entrada que cierra ESA posición (0 = sin SL)
+    tp_pos: float = 0.0        # % a favor desde la entrada que cierra ESA posición (0 = sin TP)
+                               # tras un SL/TP la moneda no se reabre en ese lado hasta que su señal cambie
 
 
 # Con poco capital, muchas posiciones quedan bajo el mínimo de Bitget (5 USDT, o
@@ -149,6 +154,14 @@ def combinar(wt, wm, p):
         w = p.apal * (0.5 * wt.get(s, 0.0) + 0.5 * p.peso_mom * wm.get(s, 0.0))
         out[s] = max(-p.tope * p.apal, min(p.tope * p.apal, w))
     return out
+
+
+def escalar(pesos, p):
+    """Con --bruto: lleva la suma de |pesos| a exactamente p.bruto (× capital)."""
+    tot = sum(abs(w) for w in pesos.values())
+    if not p.bruto or not tot:
+        return pesos
+    return {s: w / tot * p.bruto for s, w in pesos.items()}
 
 
 def nocionales(pesos, capital, minimo, actual, p):
@@ -232,7 +245,7 @@ def simular(p, capital, P, V1, WT, RWA, tend_lista, mins, fee=TAKER):
         wt = pesos_tendencia(WT.loc[t] if t in WT.index else pd.Series(dtype=float), elegidos)
         if es_slot(t)(p.mom_cada):
             wm = pesos_momentum(mom.loc[t], liq.loc[t], cripto, p)
-        pesos = combinar(wt, wm, p)
+        pesos = escalar(combinar(wt, wm, p), p)
 
         def minimo(s, px=px):
             q, u, paso = mins.get(s, (0.0, 5.0, 0.0))
@@ -442,7 +455,13 @@ class Portafolio:
             self.e["wm"] = pesos_momentum(mom, liq, [s for s in cripto], p)
             log.info(f"Momentum recalculado: {sum(1 for w in self.e['wm'].values() if w > 0)} largos, "
                      f"{sum(1 for w in self.e['wm'].values() if w < 0)} cortos")
-        return combinar(wt, self.e["wm"], p)
+        pesos = combinar(wt, self.e["wm"], p)
+        veto = self.e.setdefault("veto", {})
+        for s in list(veto):                       # la señal cambió de lado: ya se puede volver a entrar
+            if (wt_fila.get(s, 0) > 0) != (veto[s] > 0) or not wt_fila.get(s, 0):
+                del veto[s]
+        pesos = {s: w for s, w in pesos.items() if not (s in veto and (w > 0) == (veto[s] > 0))}
+        return escalar(pesos, p)
 
     def minimo(self, s, px):
         sp = self.specs.get(s)
@@ -572,8 +591,36 @@ class Portafolio:
             log.info(C.magenta("   posiciones del ROI") + C.gris("  (moneda · lado · tamaño · entrada → ahora · resultado)")
                      + "\n" + "\n".join(filas))
 
+    def stops(self, px):
+        """SL/TP de cada posición contra su precio de entrada. Cierra a mercado y veta la moneda en ese
+        lado hasta que su señal de tendencia cambie."""
+        if not (self.p.sl_pos or self.p.tp_pos):
+            return
+        ent = self.e.get("entrada", {})
+        for s, q in list(self.e["qty"].items()):
+            e, pr = ent.get(s), px.get(s, (0, 0))[0]
+            if not e or not pr:
+                continue
+            mov = (pr / e - 1) * 100 * (1 if q > 0 else -1)
+            motivo = "SL" if self.p.sl_pos and mov <= -self.p.sl_pos else "TP" if self.p.tp_pos and mov >= self.p.tp_pos else None
+            if not motivo:
+                continue
+            pnl = (pr - e) * q
+            if self.real:
+                r = self.cli.close_positions(s)
+                if str(r.get("code")) != "00000":
+                    log.info(C.gris(f"   {s}: no se pudo cerrar ({r.get('msg')})"))
+                    continue
+            self.registrar(s, -q, pr)
+            self.e.setdefault("veto", {})[s] = 1 if q > 0 else -1
+            log.info(C.evento(f"{'✖' if motivo == 'SL' else '✔'} {motivo} {s}",
+                              f"{'largo' if q > 0 else 'corto'} cerrado a {C.px(pr)} ({mov:+.2f} %) {C.dinero(pnl)}",
+                              C.fondo_rojo if motivo == "SL" else C.fondo_verde))
+        self.guardar()
+
     def vigilar(self):
         px = self.precios()
+        self.stops(px)
         eq = self.equity(px)
         perdida = (self.e["capital"] - eq) / self.e["capital"] * 100
         if perdida >= self.a.perdida_max:
@@ -602,7 +649,10 @@ def correr_vivo(a, p):
         else C.verde("PAPEL · precios reales, órdenes simuladas")
     print(C.encabezado("BOT DE PORTAFOLIO (ROI) · Torneo Bitget × CriptoUNAM", [
         ("Modo", modo),
-        ("Capital", f"{bot.e['capital']:,.2f} USDT · exposición ×{p.apal} · apalancamiento por par {a.apal_simbolo}x"),
+        ("Capital", f"{bot.e['capital']:,.2f} USDT · " + (f"exposición total ×{p.bruto:g} ({bot.e['capital'] * p.bruto:,.0f} USDT en posiciones)"
+                     if p.bruto else f"exposición ×{p.apal}") + f" · apalancamiento por par {a.apal_simbolo}x"),
+        ("SL / TP", (f"cada posición: SL −{p.sl_pos:g} % · " if p.sl_pos else "sin SL por posición · ")
+                    + (f"TP +{p.tp_pos:g} %" if p.tp_pos else "sin TP") + " · revisa cada " + f"{a.cada:g} s"),
         ("Perfil", a.perfil),
         ("Tendencia", f"{p.tend_n} activos más líquidos · EMA {p.rapida}/{p.lenta} 4H"),
         ("Momentum", f"{p.mom_n} largos + {p.mom_n} cortos · {p.mom_dias} días · cada {p.mom_cada} días"
@@ -677,7 +727,7 @@ def main():
     ap.add_argument("--apal-simbolo", type=int, default=10, help="apalancamiento que se fija en cada par (margen)")
     ap.add_argument("--perdida-max", type=float, default=15, help="%% del capital para cerrar todo y parar")
     ap.add_argument("--cada", type=float, default=300, help="segundos entre revisiones")
-    ap.add_argument("--cada-horas", type=int, default=24, choices=[4, 8, 12, 24],
+    ap.add_argument("--cada-horas", type=int, default=24, choices=[1, 2, 4, 8, 12, 24],
                     help="cada cuántas horas rebalancea (24 = diario a las 16:05 UTC)")
     ap.add_argument("--ahora", action="store_true", help="rebalancea al arrancar sin esperar a las 16:05 UTC")
     ap.add_argument("--adoptar", action="store_true", help="administrar posiciones que ya estaban abiertas")
