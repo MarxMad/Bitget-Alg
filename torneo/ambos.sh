@@ -31,8 +31,8 @@ PY=${PY:-.venv/bin/python}; [ -x "$PY" ] || PY=python3
 PAR=${PAR:-BTCUSDT}            # par del bot de volumen (el de ROI no lo toca)
 USDT=${USDT:-1500}             # tamaño de cada orden del bot de volumen (nocional)
 FLUJO=${FLUJO:-0.92}           # filtro de flujo: solo entra del lado de las compras/ventas a mercado (0 = apagado)
-TP=${TP:-0.15}                 # % de ganancia donde pone la salida maker (antes 0.04: más vueltas, más pérdida)
-TIEMPO=${TIEMPO:-600}          # segundos esperando el TP antes de salir al mejor precio (antes 60)
+TP=${TP:-0.04}                 # % de ganancia donde pone la salida maker (0.04 + 10 min: el que menos pierde en 9 h de libro)
+TIEMPO=${TIEMPO:-600}          # segundos esperando el TP antes de salir al mejor precio (60 = más volumen, más costo)
 SL=${SL:-0.5}                  # % en contra para salir a mercado (antes 1.0)
 GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda la corrida
 META=${META:-400000}           # volumen al que se apaga solo
@@ -79,7 +79,7 @@ command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 # etiqueta con el color de cada estrategia: ROI morado, VOLUMEN cian, LIBRO gris
 etiqueta() { trap '' INT; awk -v t="$1" -v k="${2:-1;36}" -v c="${FORCE_COLOR:+1}" '{ print (c ? "\033[" k "m" t "\033[0m" : t) " " $0; fflush() }'; }
 
-echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META) · ROI con $CAPITAL_ROI USDT" \
+echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META, costo esperado ~$(( META * 17 / 100000 )) USDT) · ROI con $CAPITAL_ROI USDT" \
      "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
 
 arrancar_vol() {

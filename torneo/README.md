@@ -37,17 +37,17 @@ cd ~/Documents/Bitget-Algoritmo-API && git pull
 FASE=roi CAPITAL_ROI=50 bash torneo/ambos.sh --real
 ```
 
-**Terminal 2 · volumen** (Cmd + N), una de las dos:
+**Terminal 2 · volumen** (Cmd + N):
 
 ```bash
 cd ~/Documents/Bitget-Algoritmo-API && git pull
-# A) preciso: TP +0.15 %, espera 10 min, SL −0.5 % (+9 a +20 por cada 100k en 7 h de libro, ~20k por hora)
+# TP +0.04 %, espera hasta 10 min, SL −0.5 %: el que menos pierde (~17 USDT por cada 100k, ~37k por hora)
 FASE=volumen GASTO=140 META=100000000 bash torneo/ambos.sh --real
-# B) rápido: más volumen por hora, más costo (−20 a −27 por cada 100k, ~75k por hora)
-FASE=volumen TP=0.04 TIEMPO=60 SL=1 GASTO=140 META=100000000 bash torneo/ambos.sh --real
+# Más rápido (~75k por hora) pero más caro (~20 a 27 USDT por cada 100k):
+# FASE=volumen TIEMPO=60 SL=1 GASTO=140 META=100000000 bash torneo/ambos.sh --real
 ```
 
-El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
+**El volumen no sale gratis.** Bitget cobra 0.02 % maker en los 923 contratos USDT-M, o sea 20 USDT por cada 100k de volumen aunque el precio no se mueva. En 9.2 h de libro grabado (16–17 dic) se probaron 180 ajustes y la estrategia invertida: ninguno quedó en positivo en los tres tercios. El ajuste por defecto es el que menos pierde en el peor tercio. El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
 
 ## La estrategia ganadora (diseño del 16 dic 2026)
 
@@ -99,7 +99,7 @@ PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # ca
 | `FASE` | ambos | `volumen` o `roi` para correr solo uno (el plan por fases) |
 | `PAR` | BTCUSDT | Par del bot de volumen. El de ROI no lo toca |
 | `FLUJO` | 0.92 | Filtro de flujo del bot de volumen (0 = cotiza siempre los dos lados) |
-| `TP` | 0.15 | % donde pone la salida maker |
+| `TP` | 0.04 | % donde pone la salida maker |
 | `TIEMPO` | 600 | Segundos esperando el TP antes de salir al mejor precio |
 | `SL` | 0.5 | % en contra para salir a mercado |
 | `CADA_ROI` | 4 | Horas entre rebalanceos del ROI: 4, 8, 12 o 24 |
@@ -167,9 +167,9 @@ CERRADA ──► suma volumen (entrada + salida) y vuelve a empezar
 |---|---|---|---|
 | `--usdt` | 100 | Tamaño de cada orden (nocional) | 1,000 |
 | `--apalancamiento` | 10 | Margen que aparta: tamaño ÷ apalancamiento | 1,000 ÷ 10 = 100 USDT de margen |
-| `--tp` | **0.02 %** | Ganancia en precio para salir como maker | +0.20 USDT brutos, **−0.20 netos** tras 0.04 % de comisión (cubre la mitad del costo) |
-| `--sl` | **1.0 %** | Pérdida en precio que cierra a mercado | −10 USDT − 0.80 de comisión = **−10.80**. Casi nunca llega: antes sale por tiempo |
-| `--tiempo` | **60 s** | Si no tocó el TP, sale al mejor precio del libro | sale cerca de break-even, como maker |
+| `--tp` | **0.04 %** | Ganancia en precio para salir como maker | +0.40 USDT brutos, **±0 netos** tras 0.04 % de comisión |
+| `--sl` | **0.5 %** | Pérdida en precio que cierra a mercado | −5 USDT − 0.80 de comisión = **−5.80** |
+| `--tiempo` | **600 s** | Si no tocó el TP, sale al mejor precio del libro | ~90 % de las vueltas tocan el TP antes |
 | `--recotizar` | 0.02 % | Cuánto se aleja el precio antes de mover las entradas | |
 | `--perdida-max` | 10 USDT | Pérdida de la sesión que apaga el bot | |
 | `--meta-volumen` | 100,000 | Volumen al que se apaga solo | |

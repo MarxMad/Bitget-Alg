@@ -61,11 +61,11 @@ MAKER, TAKER = 0.0002, 0.0006
 
 @dataclass
 class Params:
-    tp: float = 0.02          # % sobre la entrada donde se pone la salida maker
-    sl: float = 1.00          # % en contra que cierra a mercado (casi nunca llega: antes sale por tiempo)
-    tiempo: int = 60          # segundos antes de perseguir el precio para salir
+    tp: float = 0.04          # % sobre la entrada donde se pone la salida maker
+    sl: float = 0.50          # % en contra que cierra a mercado
+    tiempo: int = 600         # segundos antes de perseguir el precio para salir
     recotizar: float = 0.02   # % que se aleja el precio antes de mover las órdenes de entrada
-    flujo: float = 0.0        # 0 = cotiza siempre los dos lados. >0: solo entra del lado del flujo de
+    flujo: float = 0.92       # 0 = cotiza siempre los dos lados. >0: solo entra del lado del flujo de
                               # órdenes a mercado de los últimos 10 s, cuando |flujo| ≥ este umbral
 
 
@@ -501,7 +501,7 @@ def main():
     ap.add_argument("--live", action="store_true", help="manda órdenes a Bitget")
     ap.add_argument("--real", action="store_true", help="confirma que es tu cuenta real")
     ap.add_argument("--dejar-abierta", action="store_true", help="no cerrar la posición al salir")
-    ap.add_argument("--flujo", type=float, default=0.0,
+    ap.add_argument("--flujo", type=float, default=Params.flujo,
                     help="umbral del filtro de flujo (0 = apagado; 0.92 fue el mejor en BTC)")
     ap.add_argument("--sesion", default="", help="archivo donde se acumulan gasto y volumen entre reinicios")
     ap.add_argument("--cerrar-previa", action="store_true",
