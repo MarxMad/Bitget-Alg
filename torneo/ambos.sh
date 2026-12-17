@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
-# Corre los dos bots en la misma terminal, en la MISMA cuenta (.env):
-#   [VOLUMEN] volumen.py    → market maker: mucho volumen al menor costo
-#   [ROI]     portafolio.py → tendencia en 20 criptos para el ROI (no toca el par del de volumen)
-#   [LIBRO]   grabar_libro.py → graba el libro de órdenes del par (datos públicos) para
-#             medir después con herramientas/analizar_libro.py si el bot puede ganar más
-#             que la comisión. GRABAR=0 lo apaga.
-# Ctrl+C detiene los dos: el de volumen cierra su posición; el de ROI deja las suyas abiertas
-# (al volver a correrlo las retoma).
+# Script padre: corre los dos bots en la misma terminal y en la MISMA cuenta (.env).
+#   [VOLUMEN] volumen.py      → market maker: mucho volumen al menor costo
+#   [ROI]     portafolio.py   → tendencia en 20 criptos para el ROI (no toca el par del de volumen)
+#   [LIBRO]   grabar_libro.py → graba el libro de órdenes del par (datos públicos). GRABAR=0 lo apaga.
+#
+# Qué cuida solo:
+#   · Revisa antes de arrancar: Python y librerías, internet con Bitget, que exista .env (demo/real).
+#   · En REAL pide escribir REAL para confirmar.
+#   · Si un bot se CAE (error inesperado, internet), lo vuelve a arrancar a los 30 s (hasta 10 veces).
+#     No lo reinicia si terminó a propósito: meta alcanzada, freno de pérdida o error de configuración.
+#   · El gasto del bot de volumen se suma entre reinicios: GASTO es el tope de toda la corrida.
+#   · El freno del bot de ROI queda marcado: aunque lo vuelvas a correr, no reabre posiciones.
+#   · La Mac no se duerme mientras corre (caffeinate) y todo queda en logs/ambos_<modo>_<fecha>.log.
+# Ctrl+C detiene todo: el de volumen cierra su posición; el de ROI deja las suyas (al volver las retoma).
 #
 # Uso:
 #   bash torneo/ambos.sh            PAPEL (precios reales, órdenes simuladas en tu compu)
 #   bash torneo/ambos.sh --demo     DEMO  (órdenes en el entorno demo de Bitget, dinero de prueba)
 #   bash torneo/ambos.sh --real     REAL  (dinero de verdad)
-#
 # Para cambiar valores, ponlos antes del comando:
-#   PAR=BTCUSDT USDT=300 CAPITAL_ROI=50 bash torneo/ambos.sh --real
+#   GASTO=140 META=350000 bash torneo/ambos.sh --real
 
 set -m   # cada bot en su propio grupo: Ctrl+C llega solo a este script, que avisa a los dos
 cd "$(dirname "$0")/.." || exit 1
@@ -22,46 +27,102 @@ cd "$(dirname "$0")/.." || exit 1
 PY=${PY:-.venv/bin/python}; [ -x "$PY" ] || PY=python3
 PAR=${PAR:-ETHUSDT}            # par del bot de volumen (el de ROI no lo toca)
 USDT=${USDT:-500}              # tamaño de cada orden del bot de volumen (nocional)
-GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder antes de apagarse
+GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda la corrida
 META=${META:-400000}           # volumen al que se apaga solo
 CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
 FRENO_ROI=${FRENO_ROI:-40}     # % de CAPITAL_ROI que, si se pierde, cierra todo y apaga el de ROI
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
+MAX_REINICIOS=${MAX_REINICIOS:-10}
 
 # El modo lo decide el argumento, no el .env: así --real nunca cae en demo ni al revés.
-MODO=""
+MODO=""; NOMBRE_MODO=PAPEL; CLAVE=papel
 case "$1" in
-  --real) export BITGET_DEMO=0; MODO="--live --real" ;;
-  --demo) export BITGET_DEMO=1; MODO="--live" ;;
+  --real) export BITGET_DEMO=0; MODO="--live --real"; NOMBRE_MODO="REAL (dinero de verdad)"; CLAVE=real ;;
+  --demo) export BITGET_DEMO=1; MODO="--live"; NOMBRE_MODO=DEMO; CLAVE=demo ;;
   "")     ;;
   *) echo "Uso: bash torneo/ambos.sh [--demo | --real]"; exit 1 ;;
 esac
 
-etiqueta() { trap '' INT; awk -v t="$1" '{ print t " " $0; fflush() }'; }
-
-NOMBRE_MODO=PAPEL; [ "$1" = "--demo" ] && NOMBRE_MODO=DEMO; [ "$1" = "--real" ] && NOMBRE_MODO="REAL (dinero de verdad)"
-echo "Modo: $NOMBRE_MODO · volumen en $PAR · ROI con $CAPITAL_ROI USDT · grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · Ctrl+C detiene todo"
-
-"$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
-  --meta-volumen "$META" $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
-VOL=$!
-
-"$PY" -u torneo/portafolio.py --capital "$CAPITAL_ROI" --excluir "$PAR" --solo-cripto \
-  --perfil manual --tend-n 20 --apal 10 --peso-mom 0 --redondeo 0.75 \
-  --perdida-max "$FRENO_ROI" --ahora $MODO > >(etiqueta "[ROI]    ") 2>&1 &
-ROI=$!
-
-LIB=""
-if [ "$GRABAR" = "1" ]; then
-  "$PY" -u herramientas/grabar_libro.py --symbols "$PAR" > >(etiqueta "[LIBRO]  ") 2>&1 &
-  LIB=$!
+# ── Revisión antes de arrancar ─────────────────────────────────────────────────
+falla() { echo "✖ $1"; exit 1; }
+"$PY" -c "import pandas, numpy, requests, dotenv" 2>/dev/null \
+  || falla "Faltan librerías. Corre: source .venv/bin/activate && pip install -r requirements.txt"
+curl -s -m 10 -o /dev/null https://api.bitget.com/api/v2/public/time \
+  || falla "No hay conexión con api.bitget.com. Revisa tu internet."
+if [ -n "$MODO" ]; then
+  [ -f .env ] || falla "No existe .env con tus llaves de Bitget (cópialo de .env.example)."
+fi
+if [ "$CLAVE" = real ] && [ -t 0 ]; then
+  echo "⚠  Vas a operar con DINERO DE VERDAD: volumen hasta $GASTO USDT de gasto, ROI con $CAPITAL_ROI USDT a 10x."
+  printf "   Escribe REAL para continuar: "; read -r ok
+  [ "$ok" = "REAL" ] || falla "Cancelado."
 fi
 
-trap 'echo; echo "Deteniendo los bots…"; kill -TERM $VOL $ROI $LIB 2>/dev/null' INT TERM
+mkdir -p logs data
+SELLO=$(date +%Y%m%d_%H%M%S)
+LOG="logs/ambos_${CLAVE}_${SELLO}.log"
+SESION="data/sesion_volumen_${CLAVE}_${SELLO}.json"   # gasto y volumen acumulados de esta corrida
+exec > >(trap '' INT; tee -a "$LOG") 2>&1
+command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 
-while kill -0 $VOL 2>/dev/null || kill -0 $ROI 2>/dev/null; do
-  wait
+etiqueta() { trap '' INT; awk -v t="$1" '{ print t " " $0; fflush() }'; }
+
+echo "Modo: $NOMBRE_MODO · volumen en $PAR (gasto máx. $GASTO, meta $META) · ROI con $CAPITAL_ROI USDT" \
+     "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
+
+arrancar_vol() {
+  "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
+    --meta-volumen "$META" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
+  VOL=$!
+}
+arrancar_roi() {
+  "$PY" -u torneo/portafolio.py --capital "$CAPITAL_ROI" --excluir "$PAR" --solo-cripto \
+    --perfil manual --tend-n 20 --apal 10 --peso-mom 0 --redondeo 0.75 \
+    --perdida-max "$FRENO_ROI" --ahora $MODO > >(etiqueta "[ROI]    ") 2>&1 &
+  ROI=$!
+}
+arrancar_lib() {
+  "$PY" -u herramientas/grabar_libro.py --symbols "$PAR" > >(etiqueta "[LIBRO]  ") 2>&1 &
+  LIB=$!
+}
+
+PARANDO=0
+trap 'echo; echo "Deteniendo los bots…"; PARANDO=1; kill -TERM $VOL $ROI $LIB 2>/dev/null' INT TERM
+esperar() { sleep "$1" & wait $! 2>/dev/null; }
+
+# ¿Vuelvo a arrancar un bot que terminó con este código? (0 a propósito · 2 configuración · 3 freno)
+reiniciar() {   # nombre código reinicios
+  case "$2" in
+    0) echo "[$1] terminó."; return 1 ;;
+    2) echo "[$1] se detuvo por un problema de configuración (ver arriba). No lo reinicio."; return 1 ;;
+    3) echo "[$1] se activó su freno de pérdida. No lo reinicio."; return 1 ;;
+  esac
+  [ "$PARANDO" = 1 ] && return 1
+  if [ "$3" -ge "$MAX_REINICIOS" ]; then
+    echo "[$1] se cayó $3 veces. Ya no lo reinicio; revisa el log ($LOG)."; return 1
+  fi
+  echo "[$1] se cayó (código $2). Lo vuelvo a arrancar en 30 s ($(( $3 + 1 ))/$MAX_REINICIOS)…"
+  esperar 30
+  [ "$PARANDO" = 0 ]
+}
+
+arrancar_vol ""; arrancar_roi; LIB=""; [ "$GRABAR" = 1 ] && arrancar_lib
+V_VIVO=1; R_VIVO=1; V_N=0; R_N=0; L_N=0
+
+while [ $V_VIVO = 1 ] || [ $R_VIVO = 1 ]; do
+  esperar 2
+  if [ $V_VIVO = 1 ] && ! kill -0 $VOL 2>/dev/null; then
+    wait $VOL; c=$?
+    if reiniciar VOLUMEN $c $V_N; then V_N=$((V_N + 1)); arrancar_vol --cerrar-previa; else V_VIVO=0; fi
+  fi
+  if [ $R_VIVO = 1 ] && ! kill -0 $ROI 2>/dev/null; then
+    wait $ROI; c=$?
+    if reiniciar ROI $c $R_N; then R_N=$((R_N + 1)); arrancar_roi; else R_VIVO=0; fi
+  fi
+  if [ -n "$LIB" ] && [ $PARANDO = 0 ] && ! kill -0 $LIB 2>/dev/null && [ $L_N -lt $MAX_REINICIOS ]; then
+    L_N=$((L_N + 1)); arrancar_lib
+  fi
 done
 [ -n "$LIB" ] && kill -TERM $LIB 2>/dev/null && wait $LIB 2>/dev/null
 sleep 0.5
-echo "Los dos bots terminaron."
+echo "Los dos bots terminaron. Log completo: $LOG"

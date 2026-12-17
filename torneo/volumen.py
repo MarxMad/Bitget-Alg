@@ -29,6 +29,7 @@ Uso:
     python torneo/volumen.py --live --real --usdt 100            # REAL (cuenta en modo una dirección)
 """
 import argparse
+import json
 import logging
 import os
 import signal
@@ -45,6 +46,14 @@ from shared import consola as C
 from shared.bitget_client import BitgetClient, unwrap
 from shared.config import client_from_env, is_demo, missing_credentials
 from shared.orders import BitgetError, load_specs, ok, qty_for
+
+
+# Códigos de salida (torneo/ambos.sh los lee para saber si reiniciar un bot caído):
+#   0 terminó a propósito (meta, Ctrl+C) · 2 error de configuración · 3 se activó el freno de pérdida
+#   cualquier otro = se cayó, y ambos.sh lo vuelve a arrancar
+def error_config(msg):
+    print(msg, file=sys.stderr, flush=True)
+    raise SystemExit(2)
 
 log = logging.getLogger("volumen")
 MAKER, TAKER = 0.0002, 0.0006
@@ -303,9 +312,9 @@ def correr_vivo(a, p):
     if a.live:
         falta = missing_credentials()
         if falta:
-            raise SystemExit(f"Faltan llaves en .env: {', '.join(falta)}")
+            error_config(f"Faltan llaves en .env: {', '.join(falta)}")
         if not is_demo() and not a.real:
-            raise SystemExit("BITGET_DEMO=0 es tu cuenta REAL. Agrega --real si de verdad quieres operar.")
+            error_config("BITGET_DEMO=0 es tu cuenta REAL. Agrega --real si de verdad quieres operar.")
     pub = client_from_env(public_only=True) if a.live else BitgetClient()
     specs = load_specs(pub)
     spec = specs[a.symbol]
@@ -316,13 +325,17 @@ def correr_vivo(a, p):
         cli = client_from_env()
         st = ok(cli.get_settings()).get("data") or {}
         if st.get("holdMode") == "hedge_mode":
-            raise SystemExit("Tu cuenta está en modo cobertura. Cambia a 'una dirección' en Bitget (Futuros → ajustes).")
+            error_config("Tu cuenta está en modo cobertura. Cambia a 'una dirección' en Bitget (Futuros → ajustes).")
         r = cli.set_leverage(a.symbol, a.apalancamiento)
         if r.get("code") != "00000":
             log.warning(f"No pude fijar apalancamiento ({r.get('msg')}).")
         ej = Real(cli, a.symbol)
         if ej.posicion()[0]:
-            raise SystemExit(f"Ya tienes una posición abierta en {a.symbol}. Ciérrala o usa otro --symbol.")
+            if not a.cerrar_previa:
+                error_config(f"Ya tienes una posición abierta en {a.symbol}. Ciérrala o usa otro --symbol.")
+            ej.cancelar_todo()
+            ej.cerrar_mercado()
+            log.warning("Cerré a mercado la posición que dejó la vuelta anterior del bot.")
         ej.cancelar_todo()
     else:
         ej = Papel(libro)
@@ -338,6 +351,20 @@ def correr_vivo(a, p):
         ("Frenos", f"pérdida máx. {a.perdida_max:g} USDT · meta {a.meta_volumen:,.0f} USDT de volumen"),
     ]), flush=True)
     bot = BotVolumen(a, p, ej, libro, spec, tick)
+    # --sesion: el gasto y el volumen se acumulan entre reinicios, para que un bot que se cayó
+    # y volvió a arrancar no reciba otra vez todo el presupuesto de --perdida-max.
+    if a.sesion and os.path.exists(a.sesion):
+        prev = json.load(open(a.sesion))
+        bot.pnl, bot.volumen = prev["pnl"], prev["volumen"]
+        bot.vueltas.update(prev.get("vueltas", {}))
+        log.info(f"Sigo la sesión anterior: volumen {bot.volumen:,.0f}{C.SEP}resultado {C.dinero(bot.pnl)}")
+
+    def guardar_sesion():
+        if a.sesion:
+            tmp = a.sesion + ".tmp"
+            json.dump({"pnl": bot.pnl, "volumen": bot.volumen, "vueltas": bot.vueltas}, open(tmp, "w"))
+            os.replace(tmp, a.sesion)
+    frenado = False
     try:
         while True:
             try:
@@ -346,8 +373,12 @@ def correr_vivo(a, p):
                 log.error(f"Bitget respondió {e}")
             except (OSError, ValueError, KeyError, IndexError) as e:
                 log.error(f"Ciclo falló: {type(e).__name__}: {e}")
+            except Exception as e:  # cualquier otra cosa: se registra y el bot sigue
+                log.exception(f"Error inesperado: {type(e).__name__}: {e}")
+            guardar_sesion()
             if bot.pnl <= -a.perdida_max:
                 log.warning(C.evento("🛑 ALTO", f"pérdida de la sesión {bot.pnl:.2f} USDT", C.fondo_rojo))
+                frenado = True
                 break
             if bot.volumen >= a.meta_volumen:
                 log.info(C.evento("🏁 META", f"{bot.volumen:,.0f} USDT de volumen", C.fondo_verde))
@@ -368,6 +399,9 @@ def correr_vivo(a, p):
     v = bot.vueltas
     log.info(f"{C.negritas('Sesión')}{C.SEP}{sum(v.values())} vueltas (TP {v['tp']} · SL {v['sl']} · tiempo {v['tiempo']})"
              f"{C.SEP}volumen {bot.volumen:,.0f}{C.SEP}resultado {C.dinero(bot.pnl)} (aprox., con comisiones)")
+    guardar_sesion()
+    if frenado:
+        raise SystemExit(3)
 
 
 def _parar(*_):
@@ -394,6 +428,9 @@ def main():
     ap.add_argument("--live", action="store_true", help="manda órdenes a Bitget")
     ap.add_argument("--real", action="store_true", help="confirma que es tu cuenta real")
     ap.add_argument("--dejar-abierta", action="store_true", help="no cerrar la posición al salir")
+    ap.add_argument("--sesion", default="", help="archivo donde se acumulan gasto y volumen entre reinicios")
+    ap.add_argument("--cerrar-previa", action="store_true",
+                    help="si ya hay posición en el par (de una vuelta anterior del bot), cerrarla en vez de negarse")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--backtest", action="store_true")
     ap.add_argument("--dias", type=float, default=7)

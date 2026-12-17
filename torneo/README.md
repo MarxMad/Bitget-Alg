@@ -40,13 +40,23 @@ PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # ca
 |---|---|---|
 | `PAR` | ETHUSDT | Par del bot de volumen. El de ROI no lo toca |
 | `USDT` | 500 | Tamaño de cada orden del bot de volumen |
-| `GASTO` | 140 | USDT que el bot de volumen puede perder antes de apagarse |
+| `GASTO` | 140 | USDT que el bot de volumen puede perder en toda la corrida (se suma entre reinicios) |
 | `META` | 400,000 | Volumen al que se apaga el de volumen |
 | `CAPITAL_ROI` | 50 | USDT del bot de ROI (modo agresivo: 20 criptos, `--apal 10`, solo cripto) |
 | `FRENO_ROI` | 40 | % de `CAPITAL_ROI` que, si se pierde, cierra todo y apaga el de ROI |
 | `GRABAR` | 1 | Graba el libro de órdenes de `PAR` mientras corren (`[LIBRO]`), para medir después con `analizar_libro.py`. `GRABAR=0` lo apaga |
 
 Si uno de los dos se apaga (meta de volumen, freno), el otro sigue corriendo.
+
+Lo que el script cuida solo:
+
+- **Antes de arrancar** revisa librerías, conexión con Bitget y que exista `.env` (demo/real). En real pide escribir `REAL`.
+- **Si un bot se cae** (error inesperado, se fue el internet) lo vuelve a arrancar a los 30 s, hasta `MAX_REINICIOS` (10) veces. El de volumen cierra la posición que haya dejado la vuelta anterior y sigue contando el mismo gasto.
+- **No reinicia** un bot que terminó a propósito: meta alcanzada, freno de pérdida o error de configuración (modo cobertura, llaves, posiciones ajenas). Los bots salen con código 0, 3 y 2 en esos casos.
+- **El freno del ROI se queda puesto**: queda marcado en `portafolio_<modo>.json` y el bot se niega a reabrir posiciones aunque lo vuelvas a correr. Para empezar de cero hay que borrar ese archivo.
+- **La Mac no se duerme** (`caffeinate`) y todo queda en `logs/ambos_<modo>_<fecha>.log`.
+
+Lo que no puede cuidar: que la estrategia gane. El bot de volumen pierde ~0.04 % por vuelta por diseño (es el costo del volumen) y el de ROI puede perder hasta `FRENO_ROI`.
 
 O en dos terminales, a mano:
 

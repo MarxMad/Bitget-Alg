@@ -61,6 +61,14 @@ from shared.bitget_client import BitgetClient, unwrap
 from shared.config import client_from_env, is_demo, missing_credentials
 from shared.orders import BitgetError, load_specs, ok, qty_for
 
+
+# Códigos de salida (torneo/ambos.sh los lee para saber si reiniciar un bot caído):
+#   0 terminó a propósito (meta, Ctrl+C) · 2 error de configuración · 3 se activó el freno de pérdida
+#   cualquier otro = se cayó, y ambos.sh lo vuelve a arrancar
+def error_config(msg):
+    print(msg, file=sys.stderr, flush=True)
+    raise SystemExit(2)
+
 log = logging.getLogger("portafolio")
 TAKER = 0.0006
 HORA_UTC = 16                      # la vela diaria de Bitget cierra a las 16:00 UTC
@@ -376,11 +384,11 @@ class Portafolio:
             return
         st = ok(self.cli.get_settings()).get("data") or {}
         if st.get("holdMode") == "hedge_mode":
-            raise SystemExit("Tu cuenta está en modo cobertura. Cambia a 'una dirección' en Bitget.")
+            error_config("Tu cuenta está en modo cobertura. Cambia a 'una dirección' en Bitget.")
         ajenas = {s: q for s, q in self.posiciones_bitget().items()
                   if s not in self.e["qty"] and s not in self.a.excluir}
         if ajenas and not self.a.adoptar:
-            raise SystemExit(
+            error_config(
                 "Hay posiciones abiertas que este bot no abrió: " + ", ".join(ajenas) +
                 ".\nSi son del bot de volumen, pásale su par con --excluir. Si quieres que este bot "
                 "las administre, agrega --adoptar.")
@@ -538,7 +546,9 @@ class Portafolio:
         perdida = (self.e["capital"] - eq) / self.e["capital"] * 100
         if perdida >= self.a.perdida_max:
             self.cerrar_todo(f"el portafolio perdió {perdida:.1f} % (límite {self.a.perdida_max} %)")
-            raise SystemExit(1)
+            self.e["frenado"] = f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC, perdió {perdida:.1f} %"
+            self.guardar()
+            raise SystemExit(3)
         return eq
 
 
@@ -546,10 +556,15 @@ def correr_vivo(a, p):
     if a.live:
         falta = missing_credentials()
         if falta:
-            raise SystemExit(f"Faltan llaves en .env: {', '.join(falta)}")
+            error_config(f"Faltan llaves en .env: {', '.join(falta)}")
         if not is_demo() and not a.real:
-            raise SystemExit("BITGET_DEMO=0 es tu cuenta REAL. Agrega --real si de verdad quieres operar.")
+            error_config("BITGET_DEMO=0 es tu cuenta REAL. Agrega --real si de verdad quieres operar.")
     bot = Portafolio(a, p)
+    if bot.e.get("frenado"):
+        # El freno ya cerró todo: no reabrir solo (ni al reiniciar ambos.sh).
+        print(f"El freno de pérdida ya se activó ({bot.e['frenado']}). No vuelvo a operar.\n"
+              f"Para empezar de cero, borra {os.path.relpath(bot.ruta, RAIZ)}.", file=sys.stderr, flush=True)
+        raise SystemExit(3)
     bot.revisar_inicio()
     modo = (C.amarillo("DEMO") if is_demo() else C.fondo_rojo(" ⚠  REAL · DINERO DE VERDAD ")) if a.live \
         else C.verde("PAPEL · precios reales, órdenes simuladas")
@@ -581,6 +596,8 @@ def correr_vivo(a, p):
                 log.error(f"Bitget respondió {e}")
             except (OSError, ValueError, KeyError, IndexError) as e:
                 log.error(f"Ciclo falló: {type(e).__name__}: {e}")
+            except Exception as e:  # cualquier otra cosa: se registra y el bot sigue
+                log.exception(f"Error inesperado: {type(e).__name__}: {e}")
             if a.once:
                 break
             time.sleep(a.cada)
