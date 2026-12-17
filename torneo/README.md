@@ -25,6 +25,40 @@ Leído de la página del torneo el 16 dic 2026:
 
 Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese orden**.
 
+## La estrategia ganadora (diseño del 16 dic 2026)
+
+El premio no pide el ROI más alto: pide **volumen y ROI > 0**. Por eso la estrategia es gastar lo menos posible en volumen, borrar ese gasto del ROI con la tarjeta de reinicio y luego cerrar en positivo.
+
+| Fase | Comando | Termina cuando |
+|---|---|---|
+| **1. Volumen** | `FASE=volumen META=100000 bash torneo/ambos.sh --real` | llegas a 100k (o a tu parte de la meta del equipo) |
+| **2. Reinicio** | nada: en la página del torneo usa una tarjeta | tu ROI queda en 0 |
+| **3. ROI** | `FASE=roi bash torneo/ambos.sh --real` | el torneo acaba con ROI > 0. Si va negativo y faltan más de 24 h, otra tarjeta y otra vez |
+
+**Volumen: BTC con filtro de flujo.** El bot solo pone su orden maker del lado hacia donde empujan las compras o ventas a mercado de los últimos 10 s, cuando ese empuje pasa de ±0.92 (`--flujo 0.92`, TP 0.04 %). Medido con 4.5 h de libro y trades reales grabados, eligiendo con la primera mitad y confirmando con la segunda:
+
+| | Costo por 100k (1a mitad / 2a mitad) | Vueltas por hora |
+|---|---|---|
+| Cotizar siempre (bot anterior), BTC | −29 / −32 | ~100 |
+| **Filtro de flujo, BTC** | **−20 / −22** | ~20–30 |
+| Filtro de flujo, ETH | −24 / −33 | ~40 |
+| SOL (ninguna señal sirvió) | — | — |
+
+Ninguna variante deja ganancia: antes de comisiones queda en ~0, así que **el costo ya está en el piso de la comisión maker (20 por 100k)**. Bajar de ahí solo se puede con comisión más baja (nivel VIP o descuento del torneo). Como el filtro hace menos vueltas, las órdenes son de 1,500 USDT para mantener la velocidad. 4.5 horas es poco: hay que confirmarlo con más días de grabación.
+
+Con −21 por 100k: 100k por persona cuestan ~21 USDT, y los 5M del equipo ~1,050 USDT en total.
+
+**ROI: se queda el portafolio de tendencia (20 criptos, 10x).** Medido en ventanas de 28 días (la duración de un torneo) desde abril 2024, empezando cada vez con 50 USDT y freno de −40 %:
+
+| Variante | Mediana | Peor 10 % | Mejor 10 % | Termina positivo | Toca el freno |
+|---|---|---|---|---|---|
+| EMA 20/100, 20 criptos, x10 (**la actual**) | +3.7 % | −17 % | +45 % | 57 % | 0 % |
+| EMA 20/100, 10 criptos, x10 | −0.4 % | −23 % | +52 % | 49 % | 1 % |
+| EMA 20/100, 10 criptos, x3 | +0.3 % | −4 % | +8 % | 54 % | 0 % |
+| EMA 10/50, 10 criptos, x10 | 0.0 % | −29 % | +47 % | 37 % | 6 % |
+
+En un mes cualquiera la tendencia es casi una moneda al aire (57 % de terminar positivo). El +124 % de 2026 vino de un año con tendencias fuertes, no es lo esperado en un mes. Por eso importan las tarjetas: si el ROI va negativo con más de 24 h por delante, se reinicia y se intenta otra vez.
+
 ## El plan: volumen y ROI al mismo tiempo
 
 **Los dos en una sola terminal** (`torneo/ambos.sh`). Cada línea sale marcada `[VOLUMEN]` o `[ROI]`, y Ctrl+C detiene los dos:
@@ -38,8 +72,11 @@ PAR=BTCUSDT USDT=300 GASTO=100 CAPITAL_ROI=50 bash torneo/ambos.sh --real   # ca
 
 | Variable | Por defecto | Qué es |
 |---|---|---|
-| `PAR` | ETHUSDT | Par del bot de volumen. El de ROI no lo toca |
-| `USDT` | 500 | Tamaño de cada orden del bot de volumen |
+| `FASE` | ambos | `volumen` o `roi` para correr solo uno (el plan por fases) |
+| `PAR` | BTCUSDT | Par del bot de volumen. El de ROI no lo toca |
+| `FLUJO` | 0.92 | Filtro de flujo del bot de volumen (0 = cotiza siempre los dos lados) |
+| `TP` | 0.04 | % donde pone la salida maker |
+| `USDT` | 1500 | Tamaño de cada orden del bot de volumen |
 | `GASTO` | 140 | USDT que el bot de volumen puede perder en toda la corrida (se suma entre reinicios) |
 | `META` | 400,000 | Volumen al que se apaga el de volumen |
 | `CAPITAL_ROI` | 50 | USDT del bot de ROI (modo agresivo: 20 criptos, `--apal 10`, solo cripto) |

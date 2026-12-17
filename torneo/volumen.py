@@ -65,6 +65,8 @@ class Params:
     sl: float = 1.00          # % en contra que cierra a mercado (casi nunca llega: antes sale por tiempo)
     tiempo: int = 60          # segundos antes de perseguir el precio para salir
     recotizar: float = 0.02   # % que se aleja el precio antes de mover las órdenes de entrada
+    flujo: float = 0.0        # 0 = cotiza siempre los dos lados. >0: solo entra del lado del flujo de
+                              # órdenes a mercado de los últimos 10 s, cuando |flujo| ≥ este umbral
 
 
 def costo_vuelta(salida_maker=True):
@@ -158,6 +160,21 @@ class Libro:
         d = unwrap(ok(self.pub.get_depth(self.symbol, 5)))
         return float(d["b"][0][0]), float(d["a"][0][0])
 
+    def flujo(self, ventana_s=10):
+        """(compras − ventas a mercado) / total de los últimos ventana_s segundos, en [-1, 1].
+        Es la señal que mejor bajó el costo en herramientas/analizar_libro.py (BTC, fuera de muestra)."""
+        t = unwrap(ok(self.pub.get_recent_fills(self.symbol, 100)))
+        if not t:
+            return 0.0
+        ahora = max(time.time() * 1000, max(int(x["ts"]) for x in t))
+        neto = tot = 0.0
+        for x in t:
+            if int(x["ts"]) >= ahora - ventana_s * 1000:
+                q = float(x["size"])
+                tot += q
+                neto += q if x["side"].lower() == "buy" else -q
+        return neto / tot if tot else 0.0
+
 
 class Ejecutor:
     """Interfaz común: papel simula los llenados con el libro real; real manda órdenes a Bitget."""
@@ -234,6 +251,7 @@ class BotVolumen:
     def __init__(self, a, p: Params, ej: Ejecutor, libro: Libro, spec, tick):
         self.a, self.p, self.ej, self.libro, self.spec, self.tick = a, p, ej, libro, spec, tick
         self.citas = None             # (bid, ask) de las entradas puestas
+        self.lados = None             # lados cotizados: (1, -1), (1,), (-1,) o ()
         self.entrada = None           # (lado, qty, precio, t)
         self.salida_px = None
         self.volumen = 0.0
@@ -252,7 +270,7 @@ class BotVolumen:
         estilo = C.fondo_verde if motivo == "tp" else C.fondo_rojo if motivo == "sl" else C.fondo_amarillo
         log.info(C.evento(f"✖ {txt}", f"{'largo' if lado > 0 else 'corto'} cerrado a {C.px(px)}", estilo)
                  + f"  {C.dinero(bruto - costo)}{C.SEP}volumen {self.volumen:,.0f}{C.SEP}sesión {C.dinero(self.pnl)}")
-        self.entrada, self.salida_px, self.citas = None, None, None
+        self.entrada, self.salida_px, self.citas, self.lados = None, None, None, None
 
     def ciclo(self):
         bid, ask = self.libro.mejores()
@@ -269,16 +287,24 @@ class BotVolumen:
 
         if not lado:
             medio = (bid + ask) / 2
+            lados = (1, -1)
+            f = None
+            if self.p.flujo:
+                f = self.libro.flujo()
+                lados = (1,) if f >= self.p.flujo else (-1,) if f <= -self.p.flujo else ()
             lejos = self.citas and abs(self.citas[0] / bid - 1) * 100 > self.p.recotizar
-            if not self.citas or lejos:
+            if not self.citas or lejos or lados != self.lados:
                 self.ej.cancelar_todo()
                 q = qty_for(self.a.usdt, medio, self.spec, at_least_min=True)
-                self.ej.poner(1, bid, q)
-                self.ej.poner(-1, ask, q)
-                self.citas = (bid, ask)
+                for l in lados:
+                    self.ej.poner(l, bid if l > 0 else ask, q)
+                self.citas, self.lados = (bid, ask), lados
+            que = {(1, -1): f"compra {C.px(self.citas[0])} · venta {C.px(self.citas[1])}",
+                   (1,): f"solo compra {C.px(self.citas[0])}", (-1,): f"solo venta {C.px(self.citas[1])}",
+                   (): "sin órdenes: el flujo no da señal"}[lados]
             log.info(f"{C.negritas(self.a.symbol)} {C.cian(C.px(bid))} / {C.cian(C.px(ask))}{C.SEP}"
-                     f"esperando llenado: compra {C.px(self.citas[0])} · venta {C.px(self.citas[1])}{C.SEP}"
-                     f"volumen {self.volumen:,.0f}{C.SEP}sesión {C.dinero(self.pnl)}")
+                     + (f"flujo {f:+.2f}{C.SEP}" if f is not None else "")
+                     + f"esperando llenado: {que}{C.SEP}volumen {self.volumen:,.0f}{C.SEP}sesión {C.dinero(self.pnl)}")
             return
 
         # hay posición
@@ -344,7 +370,8 @@ def correr_vivo(a, p):
     print(C.encabezado(f"BOT DE VOLUMEN · {a.symbol} · Torneo Bitget × CriptoUNAM", [
         ("Modo", modo),
         ("Tamaño", f"{a.usdt:,.0f} USDT por orden · apalancamiento {a.apalancamiento}x · revisa cada {a.cada}s"),
-        ("Entrada", "compra en el mejor bid y venta en el mejor ask, post-only (maker)"),
+        ("Entrada", "compra en el mejor bid y venta en el mejor ask, post-only (maker)" if not p.flujo else
+                    f"solo del lado del flujo a mercado de los últimos 10 s, si |flujo| ≥ {p.flujo} · post-only (maker)"),
         ("TP", f"+{p.tp}% sobre la entrada, limit post-only (maker)"),
         ("SL", f"−{p.sl}% en contra, a mercado (taker)"),
         ("Tiempo", f"a los {p.tiempo}s sin TP, la salida persigue el mejor precio (maker)"),
@@ -428,6 +455,8 @@ def main():
     ap.add_argument("--live", action="store_true", help="manda órdenes a Bitget")
     ap.add_argument("--real", action="store_true", help="confirma que es tu cuenta real")
     ap.add_argument("--dejar-abierta", action="store_true", help="no cerrar la posición al salir")
+    ap.add_argument("--flujo", type=float, default=0.0,
+                    help="umbral del filtro de flujo (0 = apagado; 0.92 fue el mejor en BTC)")
     ap.add_argument("--sesion", default="", help="archivo donde se acumulan gasto y volumen entre reinicios")
     ap.add_argument("--cerrar-previa", action="store_true",
                     help="si ya hay posición en el par (de una vuelta anterior del bot), cerrarla en vez de negarse")
@@ -436,7 +465,7 @@ def main():
     ap.add_argument("--dias", type=float, default=7)
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format=C.gris("%(asctime)s") + C.SEP + "%(message)s", datefmt="%H:%M:%S")
-    p = Params(tp=a.tp, sl=a.sl, tiempo=a.tiempo, recotizar=a.recotizar)
+    p = Params(tp=a.tp, sl=a.sl, tiempo=a.tiempo, recotizar=a.recotizar, flujo=a.flujo)
     if a.backtest:
         correr_backtest(a, p)
     else:

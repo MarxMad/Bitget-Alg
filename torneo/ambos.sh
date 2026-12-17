@@ -20,19 +20,25 @@
 #   bash torneo/ambos.sh --real     REAL  (dinero de verdad)
 # Para cambiar valores, ponlos antes del comando:
 #   GASTO=140 META=350000 bash torneo/ambos.sh --real
+# Por fases (el plan del torneo: volumen → tarjeta de reinicio → ROI):
+#   FASE=volumen META=100000 bash torneo/ambos.sh --real   solo el bot de volumen
+#   FASE=roi bash torneo/ambos.sh --real                   solo el bot de ROI (después de la tarjeta)
 
 set -m   # cada bot en su propio grupo: Ctrl+C llega solo a este script, que avisa a los dos
 cd "$(dirname "$0")/.." || exit 1
 
 PY=${PY:-.venv/bin/python}; [ -x "$PY" ] || PY=python3
-PAR=${PAR:-ETHUSDT}            # par del bot de volumen (el de ROI no lo toca)
-USDT=${USDT:-500}              # tamaño de cada orden del bot de volumen (nocional)
+PAR=${PAR:-BTCUSDT}            # par del bot de volumen (el de ROI no lo toca)
+USDT=${USDT:-1500}             # tamaño de cada orden del bot de volumen (nocional)
+FLUJO=${FLUJO:-0.92}           # filtro de flujo: solo entra del lado de las compras/ventas a mercado (0 = apagado)
+TP=${TP:-0.04}                 # % de ganancia donde pone la salida maker
 GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda la corrida
 META=${META:-400000}           # volumen al que se apaga solo
 CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
 FRENO_ROI=${FRENO_ROI:-40}     # % de CAPITAL_ROI que, si se pierde, cierra todo y apaga el de ROI
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
 MAX_REINICIOS=${MAX_REINICIOS:-10}
+FASE=${FASE:-ambos}            # ambos | volumen | roi
 
 # El modo lo decide el argumento, no el .env: así --real nunca cae en demo ni al revés.
 MODO=""; NOMBRE_MODO=PAPEL; CLAVE=papel
@@ -40,8 +46,9 @@ case "$1" in
   --real) export BITGET_DEMO=0; MODO="--live --real"; NOMBRE_MODO="REAL (dinero de verdad)"; CLAVE=real ;;
   --demo) export BITGET_DEMO=1; MODO="--live"; NOMBRE_MODO=DEMO; CLAVE=demo ;;
   "")     ;;
-  *) echo "Uso: bash torneo/ambos.sh [--demo | --real]"; exit 1 ;;
+  *) echo "Uso: [FASE=volumen|roi] bash torneo/ambos.sh [--demo | --real]"; exit 1 ;;
 esac
+case "$FASE" in ambos|volumen|roi) ;; *) echo "FASE debe ser ambos, volumen o roi"; exit 1 ;; esac
 
 # ── Revisión antes de arrancar ─────────────────────────────────────────────────
 falla() { echo "✖ $1"; exit 1; }
@@ -67,12 +74,12 @@ command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 
 etiqueta() { trap '' INT; awk -v t="$1" '{ print t " " $0; fflush() }'; }
 
-echo "Modo: $NOMBRE_MODO · volumen en $PAR (gasto máx. $GASTO, meta $META) · ROI con $CAPITAL_ROI USDT" \
+echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META) · ROI con $CAPITAL_ROI USDT" \
      "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
 
 arrancar_vol() {
   "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
-    --meta-volumen "$META" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
+    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]") 2>&1 &
   VOL=$!
 }
 arrancar_roi() {
@@ -106,8 +113,10 @@ reiniciar() {   # nombre código reinicios
   [ "$PARANDO" = 0 ]
 }
 
-arrancar_vol ""; arrancar_roi; LIB=""; [ "$GRABAR" = 1 ] && arrancar_lib
-V_VIVO=1; R_VIVO=1; V_N=0; R_N=0; L_N=0
+V_VIVO=0; R_VIVO=0; V_N=0; R_N=0; L_N=0; LIB=""
+[ "$FASE" != roi ] && { arrancar_vol ""; V_VIVO=1; }
+[ "$FASE" != volumen ] && { arrancar_roi; R_VIVO=1; }
+[ "$GRABAR" = 1 ] && [ "$FASE" != roi ] && arrancar_lib
 
 while [ $V_VIVO = 1 ] || [ $R_VIVO = 1 ]; do
   esperar 2
