@@ -25,6 +25,29 @@ Leído de la página del torneo el 16 dic 2026:
 
 Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese orden**.
 
+## Dos terminales: el mayor ROI y el mayor volumen (sin tarjeta de reinicio)
+
+![Dos terminales](img/dos-terminales.png)
+
+**Terminal 1 · ROI** (arráncala primero):
+
+```bash
+cd ~/Documents/Bitget-Algoritmo-API && source .venv/bin/activate
+FASE=roi CAPITAL_ROI=50 bash torneo/ambos.sh --real
+```
+
+**Terminal 2 · volumen** (Cmd + N), una de las dos:
+
+```bash
+cd ~/Documents/Bitget-Algoritmo-API && source .venv/bin/activate
+# A) más volumen por cada USDT gastado: BTC con filtro de flujo (~21 por cada 100k)
+FASE=volumen GASTO=140 META=100000000 bash torneo/ambos.sh --real
+# B) más volumen por hora: sin filtro (~30 por cada 100k, ~300k por hora)
+FASE=volumen FLUJO=0 TP=0.02 GASTO=140 META=100000000 bash torneo/ambos.sh --real
+```
+
+El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
+
 ## La estrategia ganadora (diseño del 16 dic 2026)
 
 El premio no pide el ROI más alto: pide **volumen y ROI > 0**. Por eso la estrategia es gastar lo menos posible en volumen, borrar ese gasto del ROI con la tarjeta de reinicio y luego cerrar en positivo.
