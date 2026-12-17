@@ -41,13 +41,14 @@ FASE=roi CAPITAL_ROI=50 bash torneo/ambos.sh --real
 
 ```bash
 cd ~/Documents/Bitget-Algoritmo-API && git pull
-# TP +0.04 %, espera hasta 10 min, SL −0.5 %: el que menos pierde (~17 USDT por cada 100k, ~37k por hora)
+# TP +0.04 %, espera hasta 10 min, SL −0.5 % (en real el 17 dic: ~33 USDT por cada 100k, pérdidas de hasta −9 USDT por vuelta)
 FASE=volumen GASTO=140 META=100000000 bash torneo/ambos.sh --real
-# Más rápido (~75k por hora) pero más caro (~20 a 27 USDT por cada 100k):
-# FASE=volumen TIEMPO=60 SL=1 GASTO=140 META=100000000 bash torneo/ambos.sh --real
+# Market maker puro: sale con 1 tick de ganancia o a los 15 s; ~5-15 veces más volumen por hora y pérdidas chicas por vuelta.
+# Cuesta casi lo mismo por cada 100k (simulado ~28). Pruébalo primero con poco:
+# FASE=volumen USDT=500 FLUJO=0 TP=0.0003 TIEMPO=15 SL=0.25 GASTO=10 META=30000 bash torneo/ambos.sh --real
 ```
 
-**El volumen no sale gratis.** Bitget cobra 0.02 % maker en los 923 contratos USDT-M, o sea 20 USDT por cada 100k de volumen aunque el precio no se mueva. En 9.2 h de libro grabado (16–17 dic) se probaron 180 ajustes y la estrategia invertida: ninguno quedó en positivo en los tres tercios. El ajuste por defecto es el que menos pierde en el peor tercio. El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
+**El volumen no sale gratis.** Bitget cobra 0.02 % maker en los 923 contratos USDT-M, o sea 20 USDT por cada 100k de volumen aunque el precio no se mueva. En 9.2 h de libro grabado (16–17 dic) se probaron 180 ajustes y la estrategia invertida: ninguno quedó en positivo en los tres tercios. El simulador del libro resultó optimista para la espera de 10 min: el 17 dic predijo ~10 USDT por cada 100k y en real costó ~33. Con 20 h de libro, todos los ajustes cuestan entre 27 y 35 por cada 100k: 20 de comisión más lo que se pierde porque el precio a veces sigue en contra después de llenar. El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
 
 ## La estrategia ganadora (diseño del 16 dic 2026)
 
