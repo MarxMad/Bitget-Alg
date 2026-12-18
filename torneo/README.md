@@ -445,6 +445,42 @@ caffeinate -i env BITGET_DEMO=0 .venv/bin/python torneo/martingala.py --live --r
 - Las órdenes en modo cobertura no se han probado contra Bitget: córrelo primero en DEMO y revisa que abra los dos lados
   y que el TP cierre el lado correcto.
 
+## Market maker puro en real (18 dic 2026): cuánto cuesta y si conviene esperar más
+
+Primera corrida real (08:57–09:18, órdenes de 500, TP 1 tick, `TIEMPO=15`, `RECOTIZAR=0.003`): 51,474 de volumen,
+la cuenta bajó 18.19 USDT → **~35 USDT por cada 100k** (en papel salía 26). 34 salidas por TP costaron −2.25 en total
+(casi solo comisión) y 22 salidas por tiempo −14.21: ahí se va el dinero, en las entradas donde el precio sigue en contra.
+
+Con el libro grabado se armó un simulador igual al bot (`data/resultados/mm_sim.py`, fila de órdenes y persecución de la
+salida). Sobre esa misma corrida da 34 por cada 100k, casi lo real. Con las 20.6 h del 17 dic, 96 combinaciones:
+
+| TP | TIEMPO | RECOTIZAR | Costo por 100k | Volumen por hora (simulado) |
+|---|---|---|---|---|
+| 1 tick | 15 s | 0.003 % (el actual) | **30.8** | 130k |
+| 1 tick | 30 / 60 / 120 s | 0.003 % | 31.3 / 31.2 / 32.1 | 95k / 70k / 51k |
+| 1 tick | 300 / 600 s | 0.003 % | 32.2 / 32.7 | 39k / 34k |
+| 1 tick | 15 s | 0.01 / 0.02 / 0.05 % | 30.9 / 31.1 / 31.1 | ~128k |
+| 0.005–0.02 % | 30–600 s | cualquiera | 30.3 – 35 | 29k – 113k |
+
+Darle más tiempo o recotizar más lento **no** baja el costo: las salidas por tiempo pierden más y aparecen SL, y el volumen
+cae a la mitad o menos. El ajuste actual está entre los más baratos y es el que más volumen hace. El costo es estructural:
+20 de comisión + ~10–15 porque el precio sigue en contra después de llenar. Cuentas reales: 300k ≈ 105 USDT, 1M ≈ 350.
+
+## Gráfico con análisis técnico (`herramientas/grafico.py`)
+
+```bash
+.venv/bin/python herramientas/grafico.py BTCUSDT                       # 4H, 300 velas, se abre en el navegador
+.venv/bin/python herramientas/grafico.py PIPPINUSDT --tf 1H --velas 500
+.venv/bin/python herramientas/grafico.py BTCUSDT --tf 1m --velas 60 --log logs/ambos_real_20261218_085749.log --sin-patrones
+.venv/bin/python herramientas/grafico.py --scan                        # monedas con ±35 % en 24 h ahora, con su z de 4H
+```
+
+Velas con EMA 20/50/200, RSI, soportes y resistencias (pivotes que se repiten, con cuántos toques), Fibonacci del tramo
+entre el máximo y el mínimo recientes, máximo/mínimo de la ventana, canal de regresión ±2σ con su z, y patrones
+(envolventes, martillo, estrella fugaz, doble techo/piso, ruptura del rango de 50 velas, RSI extremo). Con `--log`
+dibuja encima cada entrada (B/S) y salida del bot con su resultado. Solo datos públicos; escribe `logs/grafico_<par>_<tf>.html`.
+Los patrones son descriptivos: en los backtests ninguno ganó solo después de comisiones.
+
 ## ¿Puede el libro de órdenes hacer ganar al bot de volumen?
 
 Cada vuelta maker → maker paga 0.04 %. Para que salga positiva, el precio tiene que moverse más que eso a favor, y con velas de 1m no encontramos cómo predecirlo. La siguiente apuesta es el **libro de órdenes** (cuánto hay esperando para comprar y vender) y el **flujo** de compras y ventas a mercado, que es lo que usan los market makers profesionales. Eso no viene en las velas: hay que grabarlo.
