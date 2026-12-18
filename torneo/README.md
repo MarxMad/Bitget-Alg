@@ -481,6 +481,23 @@ entre el máximo y el mínimo recientes, máximo/mínimo de la ventana, canal de
 dibuja encima cada entrada (B/S) y salida del bot con su resultado. Solo datos públicos; escribe `logs/grafico_<par>_<tf>.html`.
 Los patrones son descriptivos: en los backtests ninguno ganó solo después de comisiones.
 
+## Lo que de verdad aguanta (18 dic 2026, tarde)
+
+- **Rangos de 15m, perfil de volumen y mapa de liquidaciones estimado**, todos con órdenes limit en los extremos: ninguna
+  variante con suficientes operaciones gana después de comisiones (pestaña "Rangos, perfil de volumen y liquidaciones").
+- **Martingala, prueba fuera de muestra**: eligiendo el ajuste con la 1a mitad del año y midiéndolo en la 2a, el promedio
+  por moneda fue −2.9 USDT por 25 días (BTC −3.0, mediana +14, gana el 85 % de los meses). O sea: gana seguido y poco y
+  a veces pierde mucho; su esperanza es cercana a cero, no una ganancia segura. LINK fue la única que aguantó (+28.7).
+- **Corto tras pump (+35 % y z > 2)**: +21 puntos base por operación entrando en el mismo segundo del cierre de 4H, ~0
+  entrando 1 minuto tarde y −32 entrando 5 minutos tarde. En el primer minuto tras el cierre el precio llega en promedio
+  a −1.1 %. Para saber si se puede capturar en real está `torneo/pump.py`, que lo mide en PAPEL al segundo del cierre:
+
+```bash
+caffeinate -i .venv/bin/python torneo/pump.py            # papel, no manda órdenes; cierres 18, 22, 02, 06, 10 y 14 h CDMX
+.venv/bin/python torneo/pump.py --resumen                # cómo va
+.venv/bin/python torneo/pump.py --ahora --umbral 15      # prueba con el precio actual (no guarda nada)
+```
+
 ## ¿Puede el libro de órdenes hacer ganar al bot de volumen?
 
 Cada vuelta maker → maker paga 0.04 %. Para que salga positiva, el precio tiene que moverse más que eso a favor, y con velas de 1m no encontramos cómo predecirlo. La siguiente apuesta es el **libro de órdenes** (cuánto hay esperando para comprar y vender) y el **flujo** de compras y ventas a mercado, que es lo que usan los market makers profesionales. Eso no viene en las velas: hay que grabarlo.
