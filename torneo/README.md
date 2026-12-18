@@ -411,7 +411,39 @@ Cuenta de 300 USDT, las 335 ventanas de 25 días del último año en BTC y ETH (
 | Grid plano (niveles iguales) | de −16 a −1 | 39–58 % | 0 % | 1k–20k |
 | Martingala clásica (duplica al perder) | de −141 a −13 | 0–60 % | hasta 99 % | 19k–254k |
 
-El grid con martingala de base chica es lo único que dio ganancia en el año, pero su riesgo está en la cola: casi todos los meses gana poco y un mes malo se lleva toda la cuenta (el propio README del repo Forex vio quemarse el XCS_Grid en 2-3 de 6 trimestres de oro). Además casi no hace volumen. Este repo todavía no tiene el grid para Bitget.
+El grid con martingala de base chica es lo único que dio ganancia en el año, pero su riesgo está en la cola: casi todos los meses gana poco y un mes malo se lleva toda la cuenta (el propio README del repo Forex vio quemarse el XCS_Grid en 2-3 de 6 trimestres de oro). Además casi no hace volumen.
+
+### `torneo/martingala.py`: el grid con martingala en BTC (Bitget)
+
+En BTC la orden mínima es 0.0002 BTC (~9 USDT a 44k), así que la base de 5 no se puede. Se volvió a probar con base 9 y 13,
+paso 0.6–1.5 %, 12/16/24 escalones y un **freno** que cierra todo a mercado al perder 30, 50 o 100 % de los 300 USDT
+(`data/resultados/grid_btc.py`, mismas 335 ventanas de 25 días):
+
+| Base · paso · escalones · freno | Promedio | Mediana | Meses que ganan | Tocan el freno | Peor mes | Últimos 25 días | Volumen |
+|---|---|---|---|---|---|---|---|
+| **9 · 0.8 % · 16 · −150 USDT (default)** | **+10** | **+17** | **90 %** | **9 %** | **−165** | **+92** | ~9.5k |
+| 9 · 0.6 % · 16 · −150 | +7 | +18 | 87 % | 12 % | −170 | +102 | ~16k |
+| 9 · 0.6 % · 24 · sin freno | +11 | +20 | 93 % | 6 % (cuenta entera) | −300 | +102 | ~18k |
+| 13 · 0.6 % · 24 · sin freno | +21 | +29 | 92 % | 6 % (cuenta entera) | −300 | +147 | ~25k |
+| 9 · 1 % · 16 · −150 | −13 | +13 | 82 % | 17 % | −191 | −175 | ~6k |
+| 9 · 1.5 % · cualquiera | de −40 a −12 | +5 a +8 | 67–87 % | 7–29 % | −300 | — | ~2k |
+
+16 escalones de base 9 suman ~4,500 USDT por lado: es lo que cabe con 300 USDT a 20x. Con 24 escalones la escalera llega a
+~15,000 y no habría margen. En BTC el paso de 1 % o más pierde (en ETH no), así que el default es 0.8 %.
+
+```bash
+caffeinate -i .venv/bin/python torneo/martingala.py                                   # PAPEL
+caffeinate -i env BITGET_DEMO=1 .venv/bin/python torneo/martingala.py --live          # DEMO (pruébalo aquí primero)
+caffeinate -i env BITGET_DEMO=0 .venv/bin/python torneo/martingala.py --live --real   # REAL
+# opciones: --base 9 --paso 0.8 --niveles 16 --freno 150 --apal 20 --cerrar-al-salir --nueva
+```
+
+- **Necesita la cuenta en modo cobertura** (un largo y un corto a la vez). El bot de volumen pide modo una dirección y el modo
+  es de toda la cuenta: córrelo en **otra cuenta** (otro miembro del equipo).
+- Escalones y TP viven en Bitget como órdenes limit post-only; si apagas el bot se quedan ahí y al volver las retoma
+  (estado en `logs/martingala_<par>_<modo>.json`). El freno sí lo vigila el bot: si se cae, no hay freno.
+- Las órdenes en modo cobertura no se han probado contra Bitget: córrelo primero en DEMO y revisa que abra los dos lados
+  y que el TP cierre el lado correcto.
 
 ## ¿Puede el libro de órdenes hacer ganar al bot de volumen?
 
