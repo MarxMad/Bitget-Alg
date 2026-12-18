@@ -261,7 +261,14 @@ def correr(a):
     cli = None
     if a.live:
         cli = client_from_env()
-        st = ok(cli.get_settings()).get("data") or {}
+        try:
+            st = ok(cli.get_settings()).get("data") or {}
+        except BitgetError as e:
+            if str(e.code) == "40099":
+                error_config("Bitget dice que la llave no es de este entorno (40099). Con BITGET_DEMO=1 necesitas una "
+                             "llave DEMO: en Bitget cambia a 'Trading demo' y crea ahí la API key. Tu .env tiene una llave "
+                             "de la cuenta real. Sin llave demo, pruébalo en PAPEL (sin --live).")
+            raise
         if st.get("holdMode") != "hedge_mode":
             error_config("Este bot necesita la cuenta en MODO COBERTURA (largo y corto a la vez). "
                          "Cámbialo en Bitget: Futuros → ajustes → modo de posición. "
