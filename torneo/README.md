@@ -35,6 +35,9 @@ Con las tarjetas, el volumen y el ROI dejan de pelearse si se hacen **en ese ord
 cd ~/Documents/Bitget-Algoritmo-API && git pull
 # 20 criptos, tendencia EMA 20/100 de 4H, posiciones por 10 × capital, SL −4 % y TP +15 % por posición, rebalancea cada hora
 FASE=roi CAPITAL_ROI=50 bash torneo/ambos.sh --real
+# Variante pedida el 18 dic: 5 criptos, ~400 USDT por posición a 20x (20 de margen), TP +15 % y SL −50 % del margen
+# (TP 0.75 % y SL 2.5 % de precio). OJO: en el backtest de 1 año pierde (ver "ROI de 20 USDT a 20x" abajo). Prueba en papel o demo:
+# FASE=roi CAPITAL_ROI=100 N_ROI=5 EXPO_ROI=20 APAL_ROI=20 TP_ROI=0.75 SL_ROI=2.5 FRENO_ROI=30 bash torneo/ambos.sh --demo
 ```
 
 **Terminal 2 · volumen** (Cmd + N):
@@ -46,6 +49,9 @@ FASE=volumen GASTO=140 META=100000000 bash torneo/ambos.sh --real
 # Market maker puro: sale con 1 tick de ganancia o a los 15 s; ~5-15 veces más volumen por hora y pérdidas chicas por vuelta.
 # Cuesta casi lo mismo por cada 100k (simulado ~28). Pruébalo primero con poco:
 # FASE=volumen USDT=500 FLUJO=0 TP=0.0003 TIEMPO=15 SL=0.25 GASTO=10 META=30000 bash torneo/ambos.sh --real
+# Market maker RÁPIDO: revisa cada 0.5 s y mueve las órdenes en cuanto el libro se mueve ~0.003 %.
+# En papel (18 dic, 7 min, órdenes de 500): ~280k de volumen por hora contra ~215k del normal, ~26 USDT por cada 100k en los dos.
+# FASE=volumen USDT=500 FLUJO=0 TP=0.0003 TIEMPO=15 SL=0.25 CADA_VOL=0.5 RECOTIZAR=0.003 GASTO=30 META=100000 bash torneo/ambos.sh --real
 ```
 
 **El volumen no sale gratis.** Bitget cobra 0.02 % maker en los 923 contratos USDT-M, o sea 20 USDT por cada 100k de volumen aunque el precio no se mueva. En 9.2 h de libro grabado (16–17 dic) se probaron 180 ajustes y la estrategia invertida: ninguno quedó en positivo en los tres tercios. El simulador del libro resultó optimista para la espera de 10 min: el 17 dic predijo ~10 USDT por cada 100k y en real costó ~33. Con 20 h de libro, todos los ajustes cuestan entre 27 y 35 por cada 100k: 20 de comisión más lo que se pierde porque el precio a veces sigue en contra después de llenar. El bot de volumen se apaga al gastar `GASTO`: súbelo para más volumen. Si las dos terminales usan la misma cuenta, ese gasto se resta del ROI del torneo. Prueba todo primero con `--demo`.
@@ -378,6 +384,34 @@ python herramientas/descargar_datos.py --symbols BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT
 python herramientas/corto_plazo.py            # 8 familias × 1m/5m/15m, bruto / maker / taker
 python herramientas/corto_tendencia.py        # entradas cortas a favor de la tendencia de 4H
 ```
+
+## ROI de 20 USDT a 20x con TP de +10 a +20 % (probado el 18 dic 2026)
+
+Posiciones de 20 USDT de margen a 20x (400 de posición), máximo 5 abiertas (100 USDT). TP y SL en % del margen. 10 monedas, velas de 5m, un año. Entrada a mercado.
+
+| Entrada | Mejor ajuste | Año | Monte Carlo 25 días (100 USDT) |
+|---|---|---|---|
+| Ruptura de la apertura de NY (30 min) | TP +20 % · SL −50 % | −733 USDT (gana el 71 % de las operaciones) | gana en 32 % de los caminos, pierde ≥ 50 en 69 % |
+| Tendencia 4H + barrida de liquidez | TP +20 % · SL −50 % | −948 | gana 35 %, pierde ≥ 50 en 79 % |
+| Tendencia 4H (la del bot ROI) + cruce EMA 20 | TP +20 % · SL −50 % | −1,184 | gana 30 %, pierde ≥ 50 en 82 % |
+| Al azar (referencia) | TP +20 % · SL −50 % | −3,142 | gana 13 % |
+
+Con TP +20 % y SL −50 % hay que acertar ~72 % solo para empatar, y las comisiones (0.32 USDT por vuelta con 400) se comen el resto. Ninguna de las 60 combinaciones ganó en el año. Las entradas sí le ganan al azar, pero no a la comisión.
+
+## Grid y martingala (probado el 18 dic 2026)
+
+Cuenta de 300 USDT, las 335 ventanas de 25 días del último año en BTC y ETH (5m). Es un Monte Carlo histórico: cada ventana es un "mes" posible.
+
+| Qué | Promedio por 25 días | Meses que ganan | Meses que queman la cuenta | Volumen por 25 días |
+|---|---|---|---|---|
+| Grid con martingala (escalera del XCS_Grid), ETH, base 5, paso 1 % | +18 | 99 % | 0 % (peor mes −31) | ~6k |
+| Igual, ETH, base 5, paso 0.6 % | +24 | 99 % | 1.2 % | ~22k |
+| Igual, BTC, base 5, paso 0.6 % | +15 | 98 % | 0.3 % | ~10k |
+| Grid con martingala, base 10–20 | de −154 a +31 | 34–93 % | 6–66 % | 7k–145k |
+| Grid plano (niveles iguales) | de −16 a −1 | 39–58 % | 0 % | 1k–20k |
+| Martingala clásica (duplica al perder) | de −141 a −13 | 0–60 % | hasta 99 % | 19k–254k |
+
+El grid con martingala de base chica es lo único que dio ganancia en el año, pero su riesgo está en la cola: casi todos los meses gana poco y un mes malo se lleva toda la cuenta (el propio README del repo Forex vio quemarse el XCS_Grid en 2-3 de 6 trimestres de oro). Además casi no hace volumen. Este repo todavía no tiene el grid para Bitget.
 
 ## ¿Puede el libro de órdenes hacer ganar al bot de volumen?
 

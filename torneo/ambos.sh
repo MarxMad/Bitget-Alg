@@ -34,6 +34,8 @@ FLUJO=${FLUJO:-0.92}           # filtro de flujo: solo entra del lado de las com
 TP=${TP:-0.04}                 # % de ganancia donde pone la salida maker (0.0003 = market maker puro: sale con 1 tick)
 TIEMPO=${TIEMPO:-600}          # segundos esperando el TP antes de salir al mejor precio (15 = pérdidas chicas y mucho más volumen)
 SL=${SL:-0.5}                  # % en contra para salir a mercado (antes 1.0)
+CADA_VOL=${CADA_VOL:-2}        # segundos entre ciclos del bot de volumen (0.5 = market maker rápido)
+RECOTIZAR=${RECOTIZAR:-0.02}   # % que se aleja el precio antes de mover las órdenes (0.003 = sigue al libro casi tick a tick)
 GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda la corrida
 META=${META:-400000}           # volumen al que se apaga solo
 CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
@@ -42,6 +44,8 @@ CADA_ROI=${CADA_ROI:-1}        # horas entre rebalanceos del ROI: 1, 2, 4, 8, 12
 EXPO_ROI=${EXPO_ROI:-10}       # exposición total del ROI: 10 = posiciones por 10 × CAPITAL_ROI (500 USDT con 50)
 SL_ROI=${SL_ROI:-4}            # % en contra que cierra cada posición del ROI (0 = sin SL)
 TP_ROI=${TP_ROI:-15}           # % a favor que cierra cada posición del ROI (0 = sin TP)
+N_ROI=${N_ROI:-20}             # cuántas criptos usa el ROI (5 con CAPITAL_ROI=100 y EXPO_ROI=20 = ~400 USDT por posición)
+APAL_ROI=${APAL_ROI:-10}       # apalancamiento que se fija en cada par del ROI (20 = 20 USDT de margen por 400 de posición)
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
 MAX_REINICIOS=${MAX_REINICIOS:-10}
 FASE=${FASE:-ambos}            # ambos | volumen | roi
@@ -87,12 +91,12 @@ echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, 
 
 arrancar_vol() {
   "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
-    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]" "1;36") 2>&1 &
+    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --cada "$CADA_VOL" --recotizar "$RECOTIZAR" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]" "1;36") 2>&1 &
   VOL=$!
 }
 arrancar_roi() {
   "$PY" -u torneo/portafolio.py --capital "$CAPITAL_ROI" --excluir "$PAR" --solo-cripto \
-    --perfil manual --tend-n 20 --apal 10 --peso-mom 0 --redondeo 0.75 \
+    --perfil manual --tend-n "$N_ROI" --apal-simbolo "$APAL_ROI" --apal 10 --peso-mom 0 --redondeo 0.75 \
     --bruto "$EXPO_ROI" --sl-pos "$SL_ROI" --tp-pos "$TP_ROI" --cada 120 \
     --perdida-max "$FRENO_ROI" --cada-horas "$CADA_ROI" --ahora $MODO > >(etiqueta "[ROI]    " "1;35") 2>&1 &
   ROI=$!
