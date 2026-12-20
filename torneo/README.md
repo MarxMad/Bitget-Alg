@@ -481,6 +481,28 @@ entre el máximo y el mínimo recientes, máximo/mínimo de la ventana, canal de
 dibuja encima cada entrada (B/S) y salida del bot con su resultado. Solo datos públicos; escribe `logs/grafico_<par>_<tf>.html`.
 Los patrones son descriptivos: en los backtests ninguno ganó solo después de comisiones.
 
+## Desplegar: volumen full con el capital protegido (19 dic 2026)
+
+`ambos.sh` ya trae por defecto el market maker puro (órdenes de 500, TP 1 tick, 15 s, recotiza 0.003 %, revisa cada 0.5 s).
+Tres protecciones nuevas para que el volumen no se coma la cuenta:
+
+| Variable | Qué hace |
+|---|---|
+| `GASTO` | tope de pérdida de toda la corrida; al llegar, el bot se apaga (default 90) |
+| `GASTO_DIA` | tope por día: al llegar cierra su posición, cancela y vuelve solo a las 00:00. Reparte el gasto en los días que quedan |
+| `PISO` | si el saldo de la cuenta (con todo y el ROI) baja de ese número, el de volumen cierra y se apaga |
+| `EXTRAS=1` | corre también `caja.py` (BTC/ETH) y `pump.py` en PAPEL, para ir midiéndolos sin dinero |
+
+```bash
+# volumen full: ~100k por día por ~35 USDT, nunca más de 35 por día, la cuenta nunca abajo de 180
+FASE=volumen GASTO_DIA=35 GASTO=300 META=2500000 PISO=180 EXTRAS=1 bash torneo/ambos.sh --real
+# volumen + ROI de portafolio en la misma cuenta (el ROI no toca el par del volumen)
+GASTO_DIA=35 GASTO=300 META=2500000 PISO=180 EXTRAS=1 bash torneo/ambos.sh --real
+```
+
+Se probó pausar el market maker cuando el precio se mueve rápido (data/resultados/mm_pausa.py): baja el costo de 30.8 a
+~29.8 por cada 100k pero hace la mitad del volumen por hora. No se usa.
+
 ## Lo que de verdad aguanta (18 dic 2026, tarde)
 
 - **Rangos de 15m, perfil de volumen y mapa de liquidaciones estimado**, todos con órdenes limit en los extremos: ninguna

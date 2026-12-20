@@ -421,23 +421,53 @@ def correr_vivo(a, p):
         ("TP", f"+{p.tp}% sobre la entrada, limit post-only (maker)"),
         ("SL", f"−{p.sl}% en contra, a mercado (taker)"),
         ("Tiempo", f"a los {p.tiempo}s sin TP, la salida persigue el mejor precio (maker)"),
-        ("Frenos", f"pérdida máx. {a.perdida_max:g} USDT · meta {a.meta_volumen:,.0f} USDT de volumen"),
+        ("Frenos", f"pérdida máx. {a.perdida_max:g} USDT · meta {a.meta_volumen:,.0f} USDT de volumen"
+                   + (f" · máx. {a.gasto_dia:g} USDT por día" if a.gasto_dia else "")
+                   + (f" · piso de la cuenta {a.piso:g} USDT" if a.piso else "")),
     ]), flush=True)
     bot = BotVolumen(a, p, ej, libro, spec, tick)
     # --sesion: el gasto y el volumen se acumulan entre reinicios, para que un bot que se cayó
     # y volvió a arrancar no reciba otra vez todo el presupuesto de --perdida-max.
+    dia = {"fecha": time.strftime("%Y-%m-%d"), "pnl0": 0.0}     # gasto del día (--gasto-dia)
     if a.sesion and os.path.exists(a.sesion):
         prev = json.load(open(a.sesion))
         bot.pnl, bot.volumen = prev["pnl"], prev["volumen"]
         bot.vueltas.update(prev.get("vueltas", {}))
+        dia["fecha"], dia["pnl0"] = prev.get("dia", dia["fecha"]), prev.get("pnl_dia0", bot.pnl)
         log.info(f"Sigo la sesión anterior: volumen {bot.volumen:,.0f}{C.SEP}resultado {C.dinero(bot.pnl)}")
 
     def guardar_sesion():
         if a.sesion:
             tmp = a.sesion + ".tmp"
-            json.dump({"pnl": bot.pnl, "volumen": bot.volumen, "vueltas": bot.vueltas}, open(tmp, "w"))
+            json.dump({"pnl": bot.pnl, "volumen": bot.volumen, "vueltas": bot.vueltas,
+                       "dia": dia["fecha"], "pnl_dia0": dia["pnl0"]}, open(tmp, "w"))
             os.replace(tmp, a.sesion)
     frenado = False
+    t_piso = 0.0
+
+    def equidad():
+        try:
+            return float((ok(ej.cli.get_account()).get("data") or {}).get("accountEquity") or 0)
+        except Exception:
+            return 0.0
+
+    def esperar_manana():
+        """Presupuesto del día agotado: cierra todo y espera a la medianoche (hora de la Mac) sin operar."""
+        ej.cancelar_todo()
+        lado = ej.posicion()[0]
+        if lado:
+            bid, ask = libro.mejores()
+            ej.cerrar_mercado()
+            if bot.entrada:
+                bot.registrar_cierre(bid if lado > 0 else ask, "sl")
+        bot.entrada, bot.salida_px, bot.citas, bot.lados = None, None, None, None
+        guardar_sesion()
+        log.warning(C.evento("⏸ PAUSA", f"gasto del día {dia['pnl0'] - bot.pnl:.2f} ≥ {a.gasto_dia:g} USDT: vuelvo mañana a las 00:00",
+                             C.fondo_amarillo))
+        while time.strftime("%Y-%m-%d") == dia["fecha"]:
+            time.sleep(30)
+        dia["fecha"], dia["pnl0"] = time.strftime("%Y-%m-%d"), bot.pnl
+        log.info(C.evento("▶ NUEVO DÍA", f"presupuesto {a.gasto_dia:g} USDT", C.fondo_verde))
     try:
         while True:
             try:
@@ -450,6 +480,18 @@ def correr_vivo(a, p):
                 log.exception(f"Error inesperado: {type(e).__name__}: {e}")
             guardar_sesion()
             bot.resumen(getattr(ej, "cli", None))
+            if time.strftime("%Y-%m-%d") != dia["fecha"]:
+                dia["fecha"], dia["pnl0"] = time.strftime("%Y-%m-%d"), bot.pnl
+            if a.piso and a.live and time.time() - t_piso >= 60:
+                t_piso = time.time()
+                eq = equidad()
+                if 0 < eq < a.piso:
+                    log.warning(C.evento("🛑 PISO", f"la cuenta tiene {eq:.2f} USDT, menos que el piso de {a.piso:g}", C.fondo_rojo))
+                    frenado = True
+                    break
+            if a.gasto_dia and dia["pnl0"] - bot.pnl >= a.gasto_dia and bot.pnl > -a.perdida_max:
+                esperar_manana()
+                continue
             if bot.pnl <= -a.perdida_max:
                 log.warning(C.evento("🛑 ALTO", f"pérdida de la sesión {bot.pnl:.2f} USDT", C.fondo_rojo))
                 frenado = True
@@ -505,6 +547,10 @@ def main():
     ap.add_argument("--dejar-abierta", action="store_true", help="no cerrar la posición al salir")
     ap.add_argument("--flujo", type=float, default=Params.flujo,
                     help="umbral del filtro de flujo (0 = apagado; 0.92 fue el mejor en BTC)")
+    ap.add_argument("--gasto-dia", type=float, default=0,
+                    help="USDT que puede perder por día; al llegar cierra y espera a mañana (0 = sin tope diario)")
+    ap.add_argument("--piso", type=float, default=0,
+                    help="si el saldo de la cuenta baja de estos USDT, cierra todo y se detiene (0 = sin piso)")
     ap.add_argument("--sesion", default="", help="archivo donde se acumulan gasto y volumen entre reinicios")
     ap.add_argument("--cerrar-previa", action="store_true",
                     help="si ya hay posición en el par (de una vuelta anterior del bot), cerrarla en vez de negarse")

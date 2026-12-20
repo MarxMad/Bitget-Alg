@@ -29,15 +29,18 @@ cd "$(dirname "$0")/.." || exit 1
 
 PY=${PY:-.venv/bin/python}; [ -x "$PY" ] || PY=python3
 PAR=${PAR:-BTCUSDT}            # par del bot de volumen (el de ROI no lo toca)
-USDT=${USDT:-1500}             # tamaño de cada orden del bot de volumen (nocional)
-FLUJO=${FLUJO:-0.92}           # filtro de flujo: solo entra del lado de las compras/ventas a mercado (0 = apagado)
-TP=${TP:-0.04}                 # % de ganancia donde pone la salida maker (0.0003 = market maker puro: sale con 1 tick)
-TIEMPO=${TIEMPO:-600}          # segundos esperando el TP antes de salir al mejor precio (15 = pérdidas chicas y mucho más volumen)
-SL=${SL:-0.5}                  # % en contra para salir a mercado (antes 1.0)
-CADA_VOL=${CADA_VOL:-2}        # segundos entre ciclos del bot de volumen (0.5 = market maker rápido)
-RECOTIZAR=${RECOTIZAR:-0.02}   # % que se aleja el precio antes de mover las órdenes (0.003 = sigue al libro casi tick a tick)
-GASTO=${GASTO:-140}            # USDT que el bot de volumen puede perder en toda la corrida
-META=${META:-400000}           # volumen al que se apaga solo
+# Volumen: market maker puro por defecto (probado en real el 18 dic: ~35 USDT por cada 100k, ~150k por hora)
+USDT=${USDT:-500}              # tamaño de cada orden del bot de volumen (nocional)
+FLUJO=${FLUJO:-0}              # filtro de flujo (0.92 = solo del lado del flujo; 0 = market maker puro)
+TP=${TP:-0.0003}               # % de ganancia de la salida maker (0.0003 = sale con 1 tick)
+TIEMPO=${TIEMPO:-15}           # segundos esperando el TP antes de salir persiguiendo el mejor precio
+SL=${SL:-0.25}                 # % en contra para salir a mercado
+CADA_VOL=${CADA_VOL:-0.5}      # segundos entre ciclos del bot de volumen
+RECOTIZAR=${RECOTIZAR:-0.003}  # % que se aleja el precio antes de mover las órdenes
+GASTO=${GASTO:-90}             # USDT que el bot de volumen puede perder en toda la corrida (al llegar se apaga)
+GASTO_DIA=${GASTO_DIA:-0}      # USDT que puede perder por día; al llegar cierra y vuelve a las 00:00 (0 = sin tope)
+PISO=${PISO:-0}                # si el saldo de la cuenta baja de estos USDT, el de volumen cierra y se apaga (0 = sin piso)
+META=${META:-300000}           # volumen al que se apaga solo
 CAPITAL_ROI=${CAPITAL_ROI:-50} # USDT que administra el bot de ROI
 FRENO_ROI=${FRENO_ROI:-40}     # % de CAPITAL_ROI que, si se pierde, cierra todo y apaga el de ROI
 CADA_ROI=${CADA_ROI:-1}        # horas entre rebalanceos del ROI: 1, 2, 4, 8, 12 o 24
@@ -49,6 +52,7 @@ APAL_ROI=${APAL_ROI:-10}       # apalancamiento que se fija en cada par del ROI 
 GRABAR=${GRABAR:-1}            # 1 = graba el libro de órdenes de PAR mientras corren los bots
 MAX_REINICIOS=${MAX_REINICIOS:-10}
 FASE=${FASE:-ambos}            # ambos | volumen | roi
+EXTRAS=${EXTRAS:-0}            # 1 = corre también los bots de PAPEL caja.py (BTC/ETH) y pump.py, sin mandar órdenes
 
 # El modo lo decide el argumento, no el .env: así --real nunca cae en demo ni al revés.
 MODO=""; NOMBRE_MODO=PAPEL; CLAVE=papel
@@ -70,7 +74,7 @@ if [ -n "$MODO" ]; then
   [ -f .env ] || falla "No existe .env con tus llaves de Bitget (cópialo de .env.example)."
 fi
 if [ "$CLAVE" = real ] && [ -t 0 ]; then
-  echo "⚠  Vas a operar con DINERO DE VERDAD: volumen hasta $GASTO USDT de gasto, ROI con $CAPITAL_ROI USDT y posiciones por $(( CAPITAL_ROI * EXPO_ROI )) USDT (×$EXPO_ROI), freno −$FRENO_ROI %."
+  echo "⚠  Vas a operar con DINERO DE VERDAD: volumen hasta $GASTO USDT de gasto ($([ "$GASTO_DIA" = 0 ] && echo sin tope diario || echo "máx. $GASTO_DIA por día")), ROI con $CAPITAL_ROI USDT y posiciones por $(( CAPITAL_ROI * EXPO_ROI )) USDT (×$EXPO_ROI), freno −$FRENO_ROI %."
   printf "   Escribe REAL para continuar: "; read -r ok
   [ "$ok" = "REAL" ] || falla "Cancelado."
 fi
@@ -86,12 +90,12 @@ command -v caffeinate >/dev/null && { caffeinate -i -w $$ & }
 # etiqueta con el color de cada estrategia: ROI morado, VOLUMEN cian, LIBRO gris
 etiqueta() { trap '' INT; awk -v t="$1" -v k="${2:-1;36}" -v c="${FORCE_COLOR:+1}" '{ print (c ? "\033[" k "m" t "\033[0m" : t) " " $0; fflush() }'; }
 
-echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, meta $META, costo esperado ~$(( META * 33 / 100000 )) USDT) · ROI con $CAPITAL_ROI USDT ×$EXPO_ROI (SL $SL_ROI % · TP $TP_ROI %) cada $CADA_ROI h" \
+echo "Modo: $NOMBRE_MODO · fase: $FASE · volumen en $PAR (gasto máx. $GASTO, por día $([ "$GASTO_DIA" = 0 ] && echo sin tope || echo $GASTO_DIA), piso $([ "$PISO" = 0 ] && echo no || echo $PISO), meta $META, costo esperado ~$(( META * 35 / 100000 )) USDT) · ROI con $CAPITAL_ROI USDT ×$EXPO_ROI (SL $SL_ROI % · TP $TP_ROI %) cada $CADA_ROI h" \
      "· grabar libro: $([ "$GRABAR" = 1 ] && echo sí || echo no) · log: $LOG · Ctrl+C detiene todo"
 
 arrancar_vol() {
   "$PY" -u torneo/volumen.py --symbol "$PAR" --usdt "$USDT" --perdida-max "$GASTO" \
-    --meta-volumen "$META" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --cada "$CADA_VOL" --recotizar "$RECOTIZAR" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]" "1;36") 2>&1 &
+    --meta-volumen "$META" --gasto-dia "$GASTO_DIA" --piso "$PISO" --flujo "$FLUJO" --tp "$TP" --tiempo "$TIEMPO" --sl "$SL" --cada "$CADA_VOL" --recotizar "$RECOTIZAR" --sesion "$SESION" $1 $MODO > >(etiqueta "[VOLUMEN]" "1;36") 2>&1 &
   VOL=$!
 }
 arrancar_roi() {
@@ -101,13 +105,19 @@ arrancar_roi() {
     --perdida-max "$FRENO_ROI" --cada-horas "$CADA_ROI" --ahora $MODO > >(etiqueta "[ROI]    " "1;35") 2>&1 &
   ROI=$!
 }
+arrancar_extras() {
+  "$PY" -u torneo/caja.py > >(etiqueta "[CAJA]   " "1;33") 2>&1 &
+  CAJA=$!
+  "$PY" -u torneo/pump.py > >(etiqueta "[PUMP]   " "1;32") 2>&1 &
+  PUMP=$!
+}
 arrancar_lib() {
   "$PY" -u herramientas/grabar_libro.py --symbols "$PAR" > >(etiqueta "[LIBRO]  " "90") 2>&1 &
   LIB=$!
 }
 
 PARANDO=0
-trap 'echo; echo "Deteniendo los bots…"; PARANDO=1; kill -TERM $VOL $ROI $LIB 2>/dev/null' INT TERM
+trap 'echo; echo "Deteniendo los bots…"; PARANDO=1; kill -TERM $VOL $ROI $LIB $CAJA $PUMP 2>/dev/null' INT TERM
 esperar() { sleep "$1" & wait $! 2>/dev/null; }
 
 # ¿Vuelvo a arrancar un bot que terminó con este código? (0 a propósito · 2 configuración · 3 freno)
@@ -126,10 +136,11 @@ reiniciar() {   # nombre código reinicios
   [ "$PARANDO" = 0 ]
 }
 
-V_VIVO=0; R_VIVO=0; V_N=0; R_N=0; L_N=0; LIB=""
+V_VIVO=0; R_VIVO=0; V_N=0; R_N=0; L_N=0; LIB=""; CAJA=""; PUMP=""
 [ "$FASE" != roi ] && { arrancar_vol ""; V_VIVO=1; }
 [ "$FASE" != volumen ] && { arrancar_roi; R_VIVO=1; }
 [ "$GRABAR" = 1 ] && [ "$FASE" != roi ] && arrancar_lib
+[ "$EXTRAS" = 1 ] && arrancar_extras
 
 while [ $V_VIVO = 1 ] || [ $R_VIVO = 1 ]; do
   esperar 2
@@ -146,5 +157,6 @@ while [ $V_VIVO = 1 ] || [ $R_VIVO = 1 ]; do
   fi
 done
 [ -n "$LIB" ] && kill -TERM $LIB 2>/dev/null && wait $LIB 2>/dev/null
+[ -n "$CAJA" ] && kill -TERM $CAJA $PUMP 2>/dev/null && wait $CAJA $PUMP 2>/dev/null
 sleep 0.5
 echo "Los dos bots terminaron. Log completo: $LOG"
